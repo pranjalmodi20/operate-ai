@@ -1,45 +1,45 @@
 # Operate AI human-in-the-loop policy
 
-## Authority and scope
+## Authority
 
-A model can read authorized context, produce analysis, and submit a typed proposal. Only the approval service can record a human decision, and only the proposal executor can apply an approved AI-generated change. Normal human actions use their own authorized API endpoints. Copying a proposal ID into a normal edit request grants no extra permission.
+The agent integration boundary accepts scoped reads and typed proposal submissions. The approval service takes decisions from authenticated humans using their own browser sessions and CSRF protection. Ordinary human edits continue to use the existing project and task APIs. An approval ID does not grant permission on those endpoints.
 
-| Action class | Authorization |
+A proposal is tied to a workspace and an initiating human account. Project actions are scoped to an existing project. AI proposals for a new project use workspace scope because the project is created only after review. Review requires a current workspace Owner or Manager who has effective Owner or Editor access to the project. Project rescheduling, project priority changes, and project archiving require effective project Owner access. Workspace Owners have that access across their workspace. The initiator cannot review their own proposal. A workspace member who owns a project can submit a proposal but cannot exercise the workspace reviewer role.
+
+Authorized project readers can inspect requests and execution results for that project. For new-project proposals, those reads are limited to the requester and workspace Owners and Managers. A reviewer can modify an open proposal. The initiator can submit a revision after changes are requested, and the initiator or an eligible reviewer can cancel an open request.
+
+## Registered actions
+
+| Class | Registered operations |
 | --- | --- |
-| Read-only AI action | Answer a question, summarize authorized context, identify a blocker, or explain a risk. May run within the initiating user's scope without review. |
-| Internal AI change eligible for review | Create projects, milestones, or tasks from a plan, update task status, assignment, or dates, or add or remove task dependencies. Requires explicit approval by an active workspace owner or admin who did not initiate the proposal. |
-| AI action outside the eligible set | Workspace ownership, membership, permissions, secret access, deletion or archival, external sharing or notification, cross-tenant transfer, and other unregistered actions are denied. Human administrators use separately authorized endpoints where available. |
+| Requires approval | Publish a new project and its delivery plan, publish milestones and tasks to an existing project, create a proposed task, reassign tasks, change task deadlines or priority, change task prerequisites, reschedule a project, change project priority, delete tasks or milestones, and archive or restore projects. |
+| Authorized without approval | Read-only analysis, risk detection, internal report generation, and routine notifications within the initiating user's authorized scope. Notification capability is limited to permitted internal recipients and routine delivery. |
+| Outside the catalog | Workspace membership and permissions, arbitrary code or SQL, external sharing, secrets, cross-tenant operations, and other unregistered actions. |
 
-A workspace without an independent eligible reviewer can inspect the draft and use the ordinary human editing tools. It cannot execute the proposal through the approval service until an eligible reviewer is available.
+The action registry defines a strict payload schema, required project access, expected effect, target type, and a specific domain handler. It rejects extra fields. Evidence references for existing projects resolve within that project. A new-project proposal instead binds an immutable review revision to its validated planning run and roster. Provider-backed planning uses this action through its dedicated draft submission endpoint.
 
-## Proposal contents
+## Revisions and decisions
 
-Persist the workspace, submitting run and initiator, action schema version, exact typed operations and target identifiers, affected record versions or explicit creation preconditions, evidence references, expected effect, expiry, and policy version. Display a sanitized before-and-after diff, rationale, provenance, and deadline. Compute a digest over a canonical representation of the immutable review payload. An edit creates a new proposal and cancels the old proposal if it is still pending and the caller is authorized to cancel it.
+The request retains its agent label, initiating account, target, status, expiry, and timestamps. Each immutable revision stores the validated proposed payload, original state, reasoning, affected resource references and versions, evidence, policy version, and resource version. A canonical SHA-256 digest binds this content to the request and expiry.
 
-## Lifecycle
+| Current status | Available transitions |
+| --- | --- |
+| Pending | An independent reviewer can approve, reject, or request changes. Rejection and change requests require a reason. An eligible reviewer can save a new revision and leave the request pending. The initiator or an eligible reviewer can cancel it. |
+| Changes requested | The initiator or an eligible reviewer can save a new revision and return to Pending. The initiator or an eligible reviewer can cancel it. |
+| Pending or Changes requested after expiry | Expired. The queue and detail compute expiry at read time. An authorized attempted mutation records the expiry and returns a conflict. |
+| Approved | Run the separately tracked execution. If expiry is reached before execution, record Expired and a failed execution receipt. |
+| Rejected, Expired, or Cancelled | Closed to new decisions. |
 
-| Current state | Next state | Trigger and checks |
-| --- | --- | --- |
-| `pending` | `approved` or `rejected` | An independent, currently authorized human submits the reviewed digest and a decision. Rejection requires a reason. |
-| `pending` | `cancelled` | The initiator or an active workspace owner or admin cancels it before a decision. |
-| `pending`, `approved`, or `executing` | `expired` | The proposal passes its expiry before execution applies changes. |
-| `pending`, `approved`, or `executing` | `stale` | A policy, permission, evidence, or target precondition fails. A new proposal and review are required. |
-| `approved` | `executing` | An execution job obtains a lease using a conditional update. |
-| `executing` | `executed` or `failed` | The business transaction commits with its receipt, or a permanent failure or exhausted retry budget is recorded after rollback. |
+Every decision references the exact digest that was reviewed. Saving a revision never approves it. Revisions keep the original expiry. The manual submission API uses the server-assigned label **Manual proposal**. Future internal agent integrations call the scoped submission service with their trusted label and the initiating human account.
 
-Rejection, cancellation, expiry, staleness, execution, and permanent failure are terminal. For transient failures, the lease expires or is released so another worker can retry the same approved intent while it remains valid. Approval does not extend expiry.
+## Execution and audit
 
-## Decision and execution guards
+Execution states are **Not started**, **Executing**, **Executed**, and **Failed**. In this phase approval runs its handler in the same request with a PostgreSQL transaction. The workspace write lock serializes review and execution with project, task, and membership changes. An execution row is unique per approval. Replaying the same approved digest through the same reviewer returns the existing receipt.
 
-1. At decision time, verify user session, CSRF, workspace scope, current role, independence from the initiator, pending state, digest, expiry, and applicable policy. Record the decision and enqueue approved work through the transactional outbox.
-2. At execution time, reload the proposal, decision, and policy. Verify that the initiator remains an active member authorized to request the change and that the reviewer retains approval authority. Verify the exact digest, evidence and target preconditions, and lease. Coordinate locks with membership, policy, and project writes so validation holds through commit.
-3. Route each action through its exact allowlisted domain operation. Validate referenced IDs and final domain invariants, including dependency acyclicity. Roll back the batch if any operation fails.
-4. Record the final state, immutable execution receipt, audit event, and notification entries atomically with the business changes. Duplicate deliveries return the existing outcome. Each approval authorizes at most one committed batch.
+The executor revalidates reviewer independence, current reviewer and requester access, approval state and expiry, policy version, and the approved digest. It parses the payload again and compares the current target, referenced resource versions, evidence, and applicable project composition with the reviewed snapshot. The handler uses the existing domain service and all its invariants.
 
-## Audit and release gates
+A savepoint encloses the business changes. A handler failure or stale resource rolls back the changes and records a safe failure code. Successful changes, execution result, and audit entries commit together. A failed execution is terminal. Stale or failed proposals require a new review request.
 
-Capture proposal submission, human decisions, state transitions, execution results, and authorization failures where appropriate. Restrict audit access to workspace owners and admins and record minimal metadata for denied decisions.
+Revisions, decisions, and audit entries are append-only for the runtime database role. The audit includes submission, revision, decisions, cancellation, expiry, and execution outcome. Logs retain safe event metadata. They do not contain raw payloads, reasoning, or credentials.
 
-Before enabling AI-assisted writes, verify role revocation, self-approval denial, expiry, replay, concurrent decisions, stale targets, malformed payloads, transactional rollback, and cross-tenant rejection. Verify that model output and worker replay cannot bypass approval through any normal mutation endpoint.
-
-See the [API contracts](API_CONTRACTS.md) for review endpoints and conflict responses.
+See the [API contracts](API_CONTRACTS.md#approval-infrastructure) for the review endpoints and fields.

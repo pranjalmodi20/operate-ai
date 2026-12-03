@@ -6,7 +6,10 @@ import type { FormEvent } from "react";
 
 import { useAuth } from "@/components/auth/auth-state";
 import { Feedback, Field, Submit } from "@/components/auth/fields";
+import { Brand } from "@/components/ui/brand";
 import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ProfileMenu, NotificationMenu } from "@/components/workspaces/workspace-menus";
 import { useAction, useLoad } from "@/components/workspaces/requests";
 import { type Decision, type Invitation, roleName, workspaces } from "@/lib/workspaces";
 
@@ -39,12 +42,11 @@ export function WorkspaceHome() {
     <>
       <header className="border-b bg-card">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-5">
-          <Link href="/" className="inline-flex items-center gap-2 font-semibold">
-            <span aria-hidden="true" className="size-2.5 rounded-sm bg-primary" /> Operate AI
-          </Link>
-          <Link href="/settings" className="text-sm text-primary hover:underline">
-            Account settings
-          </Link>
+          <Brand />
+          <div className="flex items-center gap-2">
+            <NotificationMenu />
+            <ProfileMenu />
+          </div>
         </div>
       </header>
       <main className="mx-auto max-w-6xl px-6 py-10 sm:py-16">
@@ -59,9 +61,14 @@ export function WorkspaceHome() {
           </div>
         )}
         {!memberships.data && !memberships.error && (
-          <p className="mt-6 text-sm text-muted-foreground" role="status">
-            Loading workspaces…
-          </p>
+          <div
+            className="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-3"
+            role="status"
+            aria-label="Loading workspaces"
+          >
+            <Skeleton className="h-23 w-full" />
+            <Skeleton className="h-23 w-full" />
+          </div>
         )}
         {!!memberships.data?.length && (
           <ul

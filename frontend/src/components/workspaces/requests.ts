@@ -6,7 +6,7 @@ import { leaveSession } from "@/components/auth/auth-state";
 import { sessionRequired } from "@/lib/auth";
 import { workspaceError } from "@/lib/workspaces";
 
-export function useLoad<T>(load: () => Promise<T>) {
+export function useLoad<T>(load: () => Promise<T>, formatError = workspaceError) {
   const [data, setData] = useState<T>();
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
@@ -15,26 +15,33 @@ export function useLoad<T>(load: () => Promise<T>) {
     let active = true;
     void load().then(
       (value) => {
-        if (active) setData(value);
+        if (active) {
+          setData(value);
+          setError("");
+        }
       },
       (failure: unknown) => {
         if (!active) return;
         if (sessionRequired(failure)) leaveSession();
-        else setError(workspaceError(failure));
+        else setError(formatError(failure));
       },
     );
     return () => {
       active = false;
     };
-  }, [load, revision]);
+  }, [formatError, load, revision]);
 
-  function reload() {
-    setData(undefined);
+  function refresh() {
     setError("");
     setRevision((value) => value + 1);
   }
 
-  return { data, error, reload };
+  function reload() {
+    setData(undefined);
+    refresh();
+  }
+
+  return { data, error, reload, refresh, setData };
 }
 
 export function useAction(formatError = workspaceError) {

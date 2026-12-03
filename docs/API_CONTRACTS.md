@@ -1,14 +1,14 @@
 # Operate AI API contracts
 
-These are version 1 contracts. Authentication and workspace management are implemented. Project and AI interfaces remain planned. Use JSON and RFC 3339 timestamps in UTC. Identifiers are opaque UUIDs. Workspace-scoped routes use `/api/v1/workspaces/{workspace_id}` as their base.
+These are version 1 contracts. Authentication, workspaces, projects, tasks, approvals, and AI planning are implemented. Use JSON and RFC 3339 timestamps in UTC. Identifiers are opaque UUIDs. Workspace-scoped routes use `/api/v1/workspaces/{workspace_id}` as their base.
 
 ## Common behavior
 
 - Authenticate browser requests with the server-side access cookie. Require CSRF proof on unsafe methods, including browser session changes. The bootstrap endpoint issues the proof needed before login.
-- Return resource representations for reads and successful writes. List responses use `items` and `next_cursor`, with bounded limits and stable ordering. Validate filters, sort fields, identifiers, and request schemas.
+- Return resource representations for reads and successful writes. List responses use bounded limits and stable ordering. Pagination is defined for each route. Validate filters, sort fields, identifiers, and request schemas.
 - Return `201` for creations, `202` for queued work, and `204` for operations with no response body. Include a resource URL in `Location` for queued runs and creations with a dedicated read route.
-- Future project and AI creation routes will require an `Idempotency-Key` where specified. Phase 3 uses state transitions to prevent duplicate pending invitations and replay. Repeated successful workspace creation requests create separate workspaces.
-- Include a strong `ETag` on individually addressable mutable project, task, and milestone representations. Require `If-Match` for their updates and archive operations. Return `428 precondition_required` when it is absent and `412 version_conflict` when it is stale.
+- Future AI creation routes will require an `Idempotency-Key` where specified. Phase 3 uses state transitions to prevent duplicate pending invitations and replay. Repeated successful workspace creation requests create separate workspaces.
+- Require version checks for stale edits. The implemented project, milestone, and task APIs use a `version` field or query parameter as documented below.
 - Use this error shape consistently. Keep messages safe to show and omit database, provider, and secret details.
 
 ```json
@@ -71,7 +71,7 @@ A workspace is an organization. All API routes below require an active account. 
 | `GET /api/v1/workspaces/{workspace_id}/members/{member_id}` | Read one member in the selected workspace, including skills and weekly availability. |
 | `PATCH /api/v1/workspaces/{workspace_id}/members/{member_id}/profile` | Replace the caller’s own skills and `weekly_hours`. Use up to 20 case-insensitively unique skills without commas or line breaks and pass an integer from 0 to 168 or `null`. |
 | `PATCH /api/v1/workspaces/{workspace_id}/members/{member_id}` | The Owner may change a non-owner’s `role` to `manager` or `member`. |
-| `DELETE /api/v1/workspaces/{workspace_id}/members/{member_id}` | The Owner can remove Managers and Members. Managers can remove Members. Return `204`. |
+| `DELETE /api/v1/workspaces/{workspace_id}/members/{member_id}` | The Owner can remove Managers and Members. Managers can remove Members. Return `204`, or `409 member_owns_projects` until the member’s projects have been transferred. |
 | `POST /api/v1/workspaces/{workspace_id}/invitations` | Accept `email` and optional `role` defaulting to `member`. Owners may invite Managers or Members. Managers may invite Members. Return `201` when created and queue SMTP delivery. |
 | `GET /api/v1/workspace-invitations` | List up to 100 pending, unexpired invitations addressed to the caller’s verified email. |
 | `POST /api/v1/workspace-invitations/{invitation_id}/decision` | Accept `decision` of `accept` or `decline` from the verified recipient. Success returns the invitation with its updated status. |
@@ -81,39 +81,135 @@ Missing and cross-workspace resources return `404 workspace_resource_not_found`.
 
 Invitations expire in seven days. Accepting creates membership and consumes the invitation atomically. Declining consumes it without granting access. Tokens are stored as digests and excluded from API responses. Invitees can sign in or register from the invitation link and then accept or decline. Accounts without a prior verification timestamp use the link for every invitation.
 
-## Planned workspace project routes
+## Project management
 
-Paths in this table and subsequent sections are relative to the workspace base. Reads are available to all active workspace roles unless the table narrows access. Members, Managers, and Owners can perform ordinary project writes. Archive actions and file removal are planned for Managers and Owners.
+Project routes are relative to `/api/v1/workspaces/{workspace_id}`. Workspace Owners see and manage every project in their workspace. Workspace Managers and Members only see projects they own or have been added to, including in search and paginated totals. Workspace Owners and Managers can create projects. Project Owners manage the project, Project Editors manage milestones, and Project Viewers have read-only access. Every mutation requires the browser session and CSRF protection.
 
-Project, task, and milestone archive actions use their respective `PATCH` routes with `archived: true`. The API omits archived records from default lists.
+| Method and path | Input and result |
+| --- | --- |
+| `GET /projects` | Return `items`, `total`, `page`, and `page_size`. Filter by literal, case-insensitive name or description substring with `q` (up to 120 characters), `status`, `priority`, and `archive` (`active` by default, `archived`, or `all`). Use `sort` of `updated_desc` (default), `deadline_asc`, `deadline_desc`, or `name_asc`. Pages start at 1 and page size defaults to 10, with a maximum of 50. |
+| `POST /projects` | Accept `name`, optional `description`, `start_date`, `deadline`, optional `priority` and `status`. Return `201`, the project, and its URL in `Location`. The creator is the project owner and first member. |
+| `GET /projects/{project_id}` | Return metadata with owner name, timestamps, archive time and version, plus effective `access` (`owner`, `editor`, or `viewer`), members, milestones, the 25 most recent project activity records, and `task_progress` with `total`, `completed`, and `percentage`. |
+| `PATCH /projects/{project_id}` | Replace the project metadata with the fields accepted on create and the current `version`. An optional `owner_membership_id` transfers ownership to an existing member of this project. The previous project owner remains an Editor. Workspace Owners retain workspace-level access. |
+| `PATCH /projects/{project_id}/archive` | Accept `archived` as a boolean and the current `version`. Set or clear the archive timestamp. Archived projects are read-only pending restoration. |
+| `PATCH /projects/{project_id}/members/{membership_id}`, `DELETE /projects/{project_id}/members/{membership_id}` | Add or update a workspace member using `role` of `editor` or `viewer`, or remove that assignment and return `204`. Change the project owner through project settings. |
+| `POST /projects/{project_id}/milestones` | Accept `name`, optional `description`, `due_date`, and optional `status` (`planned` by default, `in_progress`, or `completed`). Return `201` and the milestone. |
+| `PATCH /projects/{project_id}/milestones/{milestone_id}`, `DELETE /projects/{project_id}/milestones/{milestone_id}` | Replace milestone fields with the current `version` in the request body, or delete using `?version=` and return `204`. |
+
+Project priorities are `low`, `normal` (default), `high`, and `urgent`. Project statuses are `planned` (default), `active`, `on_hold`, and `completed`. Names contain 1 to 120 characters after trimming and descriptions allow up to 5,000. Use calendar dates in `YYYY-MM-DD` form. The deadline must be on or after the start date, and every milestone due date must fall inside that range.
+
+Unavailable and cross-scope project or child IDs return `404 workspace_resource_not_found`. Visible resources with insufficient permissions return `403 workspace_permission_denied`. Stale versions, edits to archived projects, and date changes that would exclude an existing milestone return `409`. Invalid input, including a milestone outside the project timeline and a transfer to someone outside the project, returns `422`.
+
+## Task management
+
+Project task paths are relative to `/api/v1/workspaces/{workspace_id}/projects/{project_id}`. Workspace Owners, Project Owners and Project Editors can mutate tasks in active projects. Project Viewers can read. Archived projects allow project-scoped reads. Workspace-wide results omit archived projects. All mutations require CSRF protection.
+
+| Method and path | Input and result |
+| --- | --- |
+| `GET /tasks` | List project tasks. Workspace-wide listing lives at `/api/v1/workspaces/{workspace_id}/tasks` and includes only projects visible to the requester. Both forms allow `status`, `priority`, `mine`, `due_from`, `due_to`, `page`, and `page_size` (1–100, default 50). Return `items` and `has_more`, ordered by due date with undated tasks last. |
+| `POST /tasks`, `GET /tasks/{task_id}`, `PATCH /tasks/{task_id}` | Create, read, or replace task fields. Create returns `201`. Details include the assignee IDs, prerequisites, subtasks, attachments, and the 50 most recent comments and activity entries. Replacement requires the current `version`. |
+| `PATCH /tasks/{task_id}/status` | Move the task with `status` and current `version`. Moving to Done sets completion to 100%. Reopening a Done task resets it to 0%. Moves between other statuses preserve the percentage. |
+| `DELETE /tasks/{task_id}` | Require `?version=` and return `204`. Hide the task, remove its dependency edges and file contents, update affected task versions, and retain task activity. |
+| `GET /tasks/dependency-options` | Return up to 50 active tasks in the project, with optional literal title search `q`. |
+| `POST /tasks/{task_id}/subtasks`, `PATCH /tasks/{task_id}/subtasks/{subtask_id}`, `DELETE /tasks/{task_id}/subtasks/{subtask_id}` | Create, update, or remove a checklist item. Write fields are `title` and boolean `completed`. |
+| `POST /tasks/{task_id}/comments` | Add a plain-text comment using `body` (1–5,000 characters). Return the saved body, author display name, and creation time. |
+| `POST /tasks/{task_id}/attachments?filename=…`, `GET /tasks/{task_id}/attachments/{attachment_id}`, `DELETE /tasks/{task_id}/attachments/{attachment_id}` | Upload raw bytes up to 5 MiB, download with an attachment disposition, or remove. A task allows up to 10 attachments. A download rechecks matching workspace, project, task, and attachment. |
+
+Task fields are `title`, `description`, `priority` (`low`, `normal`, `high`, `urgent`), `status` (`backlog`, `todo`, `in_progress`, `in_review`, `done`), optional `estimated_minutes` (1–100,000), optional `start_date` and `due_date` in `YYYY-MM-DD` format, `completion_percentage`, and up to 50 distinct UUIDs each in `assignee_ids` and `dependency_ids`. Assignees must be current project members. Dependencies reference active tasks in the same project and must form a directed acyclic graph. A dependency records ordering. All five status values can be reached directly. Only Done tasks can have 100% completion.
+
+Out-of-scope resources return `404 workspace_resource_not_found`. Insufficient write access returns `403 workspace_permission_denied`. Archived project writes and stale versions return `409`. Invalid assignments, dependencies, and field values return `422`. Oversized uploads return `413`.
+
+## Planned collaboration routes
+
+The following paths are relative to the workspace base. Project-owned resources inherit the project visibility checks.
 
 | Method and path | Input and result |
 | --- | --- |
 | `GET /overview` | Aggregate project progress, blocked tasks, upcoming deadlines, and role-scoped approval counts. |
-| `GET /projects`, `POST /projects` | List by lifecycle state or create from name and optional description. |
-| `GET /projects/{project_id}`, `PATCH /projects/{project_id}` | Read or update project metadata and lifecycle subject to role. |
-| `GET /projects/{project_id}/milestones`, `POST /projects/{project_id}/milestones`, `GET /milestones/{milestone_id}`, `PATCH /milestones/{milestone_id}` | List, create, read, or update milestone records with a title and optional due date. |
-| `GET /projects/{project_id}/tasks`, `POST /projects/{project_id}/tasks`, `GET /tasks/{task_id}`, `PATCH /tasks/{task_id}` | Filter tasks by status or assignee. Write fields include title, description, status, assignee, milestone, and due date. Validate assignment and project scope. |
-| `GET /tasks/{task_id}/comments`, `POST /tasks/{task_id}/comments` | List comments or append a plain-text comment. |
-| `GET /projects/{project_id}/dependencies`, `POST /projects/{project_id}/dependencies`, `DELETE /projects/{project_id}/dependencies/{dependency_id}` | List or change prerequisite-to-dependent edges within a project. Return `409 dependency_cycle` upon cycle detection. |
 | `GET /projects/{project_id}/blockers`, `GET /projects/{project_id}/risks` | Return affected tasks and unresolved prerequisites, or risk signals with evidence and optional prediction metadata. |
 | `GET /files`, `POST /files/uploads` | List visible file metadata and readiness, or initialize a constrained upload with name, media type, size, and checksum. Return file ID and expiring upload instructions. |
 | `GET /files/{file_id}`, `POST /files/{file_id}/complete` | Read file status or queue verification and, when enabled, indexing. Verify object attributes independently of the client and promote a verified snapshot to private storage. |
 | `GET /files/{file_id}/download`, `DELETE /files/{file_id}` | Authorize access and issue an expiring private download URL, or revoke access and queue removal. Apply `Cache-Control: no-store` to signed URL responses. |
 
-## AI and approval routes
+## Project intelligence
+
+Routes below are scoped to an existing workspace and project. Read access matches the project, and task IDs resolve inside that project. Mutations require a project Owner or Editor, an active project, CSRF, and the current task version.
+
+| Method and path beneath `/api/v1/workspaces/{workspace_id}/projects/{project_id}` | Contract |
+| --- | --- |
+| `GET /intelligence` | Return health, the date and source of the calculation, graph nodes and prerequisite-to-dependent edges, topological order, blocked task IDs, critical path, forecasts, deadline slack, milestone progress, and risk evidence. |
+| `GET /intelligence/tasks/{task_id}/impact` | Accept `delay_workdays` from 0 to 365. Return direct and transitive traversal, forecast changes for affected downstream tasks, and the baseline and delayed project completion dates. This request does not persist changes. |
+| `POST /tasks/{task_id}/dependencies` | Add `prerequisite_id` with the current `version`. Validate project scope, existence, and acyclicity. |
+| `DELETE /tasks/{task_id}/dependencies/{prerequisite_id}` | Remove the scoped edge with `?version=`. Both dependency writes return the current task and its version. |
+
+Task duration, slack, and impact offsets use working minutes. A project with no remaining work has null forecast completion. Read results may come from a snapshot or a live calculation over committed data. The [scheduling and worker guide](PROJECT_INTELLIGENCE.md) describes the assumptions and deployment.
+
+## Approval infrastructure
+
+These routes are relative to `/api/v1/workspaces/{workspace_id}`. Reads enforce both workspace and project visibility. Mutations require an authenticated human session and CSRF. The [human-in-the-loop policy](HITL_POLICY.md) defines reviewer roles and the action catalog.
 
 | Method and path | Contract |
 | --- | --- |
-| `POST /ai/runs` | Queue a tagged request. `plan` accepts a brief and optional project ID. `question` accepts a question and optional project ID. `corrective_action` accepts a project ID and risk assessment ID. Viewers may submit `question` only. |
+| `GET /approvals` | List visible requests with proposal and execution status. Filter by `status` and paginate via `page` and `page_size`. |
+| `POST /projects/{project_id}/approvals` | Submit a manual proposal using `action_type`, `target_id`, typed `payload`, `reasoning`, optional `evidence` (`kind` and `id`), and optional `expires_in_minutes` (default 1440, maximum 10080). Return `201` with the approval URL in `Location`. The server assigns the initiating identity and source label. |
+| `GET /approvals/{approval_id}` | Read the current immutable revision, decision history, execution result, audit events, and available review actions. |
+| `GET /approvals/{approval_id}/revisions/{number}` | Read a previous immutable review snapshot. |
+| `PATCH /approvals/{approval_id}/revision` | Bind to the current `digest` and save a replacement `payload`, optional `reasoning`, and optional `evidence`. Return the new Pending revision. |
+| `POST /approvals/{approval_id}/approve` | Approve the exact `digest` and run the registered handler transactionally. The response includes the separate execution outcome. A repeated request by the deciding reviewer returns the existing receipt. |
+| `POST /approvals/{approval_id}/reject`, `POST /approvals/{approval_id}/request-changes` | Use the current `digest` and a nonempty `reason`. |
+| `POST /approvals/{approval_id}/cancel` | Close an open request using its current `digest`. |
+| `GET /approvals/{approval_id}/execution` | Read the separate execution state, stable result or safe failure code, and timestamps. |
+
+Wrong-tenant and invisible projects return `404`. Visible requests with insufficient action authority return `403`. Stale reviewed digests, expiry, and incompatible states return `409`. Invalid action types and payloads return `422`. Stale resources or handler failures after approval are represented in the recorded execution result.
+
+## AI project planning
+
+All routes use the workspace base and authenticated, active workspace membership. Writes require CSRF. Runs are private to their requester before submission. An independent workspace Owner or Manager can review a submitted plan as a workspace-scoped approval.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /planning/team` | List authorized workspace member profiles with skills and weekly hours, optional literal `q` and UUID `cursor`. |
+| `GET /planning/runs` | List up to ten recent runs belonging to the caller. |
+| `POST /planning/runs` | Accept `brief`, `start_date`, `deadline`, `team_size`, `member_ids`, `business_requirements`, `constraints`, `priorities`, and `clarifications`. A created run returns `201` with a validated draft, clarification questions, or a safe error code. The provider call is bounded and runs outside a database transaction. |
+| `GET /planning/runs/{run_id}` | Return the caller’s run with status, editable draft, usage estimate, and approval ID when submitted. |
+| `PATCH /planning/runs/{run_id}` | Replace a pre-submission draft with a validated `plan` and matching `version`. |
+| `POST /planning/runs/{run_id}/submit` | Submit the matching version for approval. Return `approval_id`. Replaying the same submission returns the existing ID. |
+
+Workspace-plan approvals retain a null `project_id` in their history. The execution receipt returns the created project, task, and milestone IDs. Unsubmitted drafts are private to their requester. Cross-workspace requests return `404`. Provider configuration and optional test instructions are in the [planner guide](AI_PROJECT_PLANNING.md).
+
+## Planned AI routes
+
+| Method and path | Contract |
+| --- | --- |
+| `POST /ai/runs` | Queue a tagged request. `question` accepts a question and optional project ID. `corrective_action` accepts a project ID and risk assessment ID. Viewers may submit `question` only. |
 | `GET /ai/runs/{run_id}` | Initiator reads `queued`, `running`, `succeeded`, or `failed` status. Return a validated plan or recommendation, proposal references when present, or an answer with evidence status and citations. Recheck source access at read time. |
-| `GET /proposals`, `GET /proposals/{proposal_id}` | Owner and admin see the review queue and history. Initiators see their own proposals while their workspace membership remains active. Expose current state, versioned operations, digest, evidence, expiry, and execution outcome. |
-| `POST /proposals/{proposal_id}/decision` | Receive `decision` (`approve` or `reject`), `reviewed_digest`, and `reason` when rejecting. Return `202` with the recorded approval and execution status, or `200` for rejection. Apply all [approval policy](HITL_POLICY.md) checks. |
-| `POST /proposals/{proposal_id}/cancel` | Initiator, admin, or owner cancels a pending proposal. An existing decision returns a state conflict. |
 | `GET /audit-events` | Admin or owner lists audit metadata with action, resource, and time filters. |
 
 Each citation identifies a source type, resource ID, revision, and source locator where available. Resolve citations through the authorized workspace API. Include safe failure codes for provider unavailability, invalid structured output, and insufficient accessible evidence where applicable.
 
+## Team collaboration
+
+Paths are relative to `/api/v1/workspaces/{workspace_id}/chat`. Mutations require the session cookie, CSRF protection and a trusted origin. Unavailable nested resources return `404`. A visible resource with insufficient write permission returns `403`.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /channels` | List visible conversations and unread counts using an optional UUID `cursor` and `limit`. Returns `items` and `next_cursor`. |
+| `POST /channels` | Create a workspace or project channel with `name`, optional `project_id`, `private` and up to 50 prior workspace `membership_ids`. |
+| `POST /direct` | Open or create a conversation with another active workspace `membership_id`. Returns the same ID for either participant. |
+| `GET /channels/{channel_id}` | Read channel metadata including `can_manage` and `writable`. |
+| `GET /channels/{channel_id}/people` | Resolve up to 50 eligible members by optional name query `q`. |
+| `PATCH`, `DELETE /channels/{channel_id}/members/{membership_id}` | Add or remove an invited member when the caller manages the private channel. Returns `204`. |
+| `GET /channels/{channel_id}/messages` | Read root messages or replies under `root`. Use `before` and `limit` for older history. Returns `items` in ascending sequence order and `next_before` for the next page. |
+| `POST /channels/{channel_id}/messages` | Send a plain-text `body` of 1 to 8,000 characters, a stable UUID `client_id`, and optionally `thread_root_id`. Idempotent per channel and author. Mentions use `<@USER_UUID>`. |
+| `GET`, `PATCH`, `DELETE /channels/{channel_id}/messages/{message_id}` | Read a message, edit with `body` and `version`, or delete using the `version` query parameter. Mutations require authorship and return `409` for stale versions. |
+| `PATCH /channels/{channel_id}/messages/{message_id}/reaction` | Set `enabled` for a `kind` of `like`, `celebrate` or `thanks`. Returns current message with aggregated reactions. |
+| `PATCH /channels/{channel_id}/read` | Advance the current user’s receipt through a persisted `sequence` and clear notifications through it. |
+| `GET /notifications` | List the current user’s 50 most recent accessible mentions, replies and DM notifications, with read state and channel/thread/message IDs. |
+
+The channel and message page-size maximum is 100. History includes a stable sequence, safe mention names, counts and the caller's reactions, thread reply count, edit and deletion timestamps, and DM peer receipt state.
+
 ## WebSocket contract
 
-Connect to `/ws/v1/workspaces/{workspace_id}` with the browser session and a permitted origin. Validate current membership and the event's visibility before delivery. Send metadata envelopes with `event_id`, `type`, `resource_id`, and `occurred_at`. Events such as `task.updated`, `file.updated`, `ai_run.updated`, and `proposal.updated` invalidate corresponding views. Clients tolerate duplicates, reconnect with backoff, and refetch after reconnect. The socket provides notifications. Writes use the HTTP API.
+Connect to `/ws/v1/workspaces/{workspace_id}/chat` with the browser session cookie and an origin in the explicit allowlist. The stream provides `{"type":"sync"}` at connection and every eight seconds. A visible change sends `type: "event"`, `event_id`, `channel_id`, an optional `message_id`, and `kind`. Kinds include `channel.created`, `channel.members_changed`, `channel.read`, `message.created`, `message.edited`, `message.deleted`, and `message.reaction`. The browser can deduplicate and refetch current authorized data after an event or reconnect.
+
+After connection, invalid sessions close with `4401`, lost workspace access with `4403`, and client-sent frames with `4400`. The handshake rejects invalid sessions and origins before upgrade. All writes stay on REST. A generic workspace stream for future modules remains planned.

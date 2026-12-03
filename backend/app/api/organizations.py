@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 from fastapi import APIRouter, BackgroundTasks, Depends, Query, Request, Response
 from pydantic import BaseModel, Field, StringConstraints, field_validator
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 
 from app.api.auth import Auth, Database, EmailInput, Input, Name, Token, csrf_protected, throttle
 from app.domain import identity, organizations
@@ -295,7 +296,18 @@ def change_role(member_id: UUID, data: RoleInput, db: Database, scope: WriteScop
 def remove_member(member_id: UUID, db: Database, scope: WriteScope) -> None:
     member, _ = organizations.member_in_scope(db, scope.organization.id, member_id)
     organizations.remove_member(db, scope, member)
-    db.commit()
+    try:
+        db.commit()
+    except IntegrityError as error:
+        if (
+            getattr(getattr(error.orig, "diag", None), "constraint_name", None)
+            != "fk_projects_owner_membership"
+        ):
+            raise
+        db.rollback()
+        raise identity.IdentityError(
+            409, "member_owns_projects", "Transfer this member’s projects before removing them."
+        ) from None
 
 
 @router.post("/workspaces/{workspace_id}/invitations", status_code=201, dependencies=csrf_protected)

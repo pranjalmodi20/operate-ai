@@ -8,8 +8,13 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException
 
+from app.ai.providers import Provider
+from app.api.approvals import router as approval_router
 from app.api.auth import router as auth_router
 from app.api.auth_security import CSRF_HEADER, BrowserAuth
+from app.api.chat import router as chat_router
+from app.api.chat_socket import ChatHub
+from app.api.chat_socket import router as socket_router
 from app.api.errors import (
     ServiceUnavailable,
     error_response,
@@ -18,14 +23,20 @@ from app.api.errors import (
     handle_validation_error,
 )
 from app.api.health import router
+from app.api.intelligence import router as intelligence_router
 from app.api.organizations import router as organization_router
+from app.api.planning import router as planning_router
+from app.api.projects import router as project_router
+from app.api.tasks import router as task_router
 from app.core.config import Settings
 from app.core.logging import configure_logging, logger
 from app.domain.identity import IdentityError
 from app.persistence.database import create_database_engine
 
 
-def create_app(settings: Settings | None = None) -> FastAPI:
+def create_app(
+    settings: Settings | None = None, *, planning_provider: Provider | None = None
+) -> FastAPI:
     config = settings if settings is not None else Settings()
     configure_logging(config.log_level)
 
@@ -33,19 +44,30 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
         engine = create_database_engine(config.database_url.get_secret_value())
         application.state.database_engine = engine
+        application.state.chat_hub = ChatHub(config.redis_url.get_secret_value())
         try:
             yield
         finally:
+            await application.state.chat_hub.close()
             engine.dispose()
 
     application = FastAPI(title="Operate AI", version="0.1.0", lifespan=lifespan)
     application.state.browser_auth = BrowserAuth(config)
+    application.state.settings = config
+    application.state.planning_provider = planning_provider
     application.add_exception_handler(HTTPException, handle_http_error)
     application.add_exception_handler(RequestValidationError, handle_validation_error)
     application.add_exception_handler(ServiceUnavailable, handle_unavailable)
     application.include_router(router)
     application.include_router(auth_router)
     application.include_router(organization_router)
+    application.include_router(project_router)
+    application.include_router(task_router)
+    application.include_router(approval_router)
+    application.include_router(planning_router)
+    application.include_router(intelligence_router)
+    application.include_router(chat_router)
+    application.include_router(socket_router)
 
     @application.exception_handler(IdentityError)
     async def handle_identity_error(request: Request, exc: IdentityError) -> Response:

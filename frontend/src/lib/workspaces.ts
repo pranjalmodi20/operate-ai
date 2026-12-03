@@ -23,15 +23,15 @@ type Path = `/api/v1/${string}`;
 const root = "/api/v1/workspaces";
 const invitations = "/api/v1/workspace-invitations";
 
-function endpoint(id: string): Path {
+export function endpoint(id: string): Path {
   return `${root}/${encodeURIComponent(id)}`;
 }
 
-function read<T>(path: Path): Promise<T> {
+export function read<T>(path: Path): Promise<T> {
   return authorized(() => apiRequest(path, (data) => data as T, { credentials: "include" }));
 }
 
-function write<T>(path: Path, data?: object, method?: string): Promise<T> {
+export function write<T>(path: Path, data?: object, method?: string): Promise<T> {
   return authorized(() => cookieMutation(path, (payload) => payload as T, data, method));
 }
 
@@ -41,9 +41,10 @@ export const workspaces = {
   dashboard: (id: string) => read<Dashboard>(endpoint(id)),
   updateSettings: (id: string, settings: Settings) =>
     write<Settings>(`${endpoint(id)}/settings`, settings, "PATCH"),
-  members: (id: string, q: string, cursor?: string) => {
+  members: (id: string, q: string, cursor?: string, limit?: number) => {
     const params = new URLSearchParams({ q });
     if (cursor) params.set("cursor", cursor);
+    if (limit) params.set("limit", String(limit));
     return read<MemberPage>(`${endpoint(id)}/members?${params}`);
   },
   member: (id: string, member: string) =>
@@ -81,6 +82,8 @@ export function workspaceError(error: unknown) {
     if (error.status === 404) return "This workspace resource is unavailable.";
     if (error.code === "workspace_permission_denied") return "Your workspace role cannot do this.";
     if (error.code === "already_a_member") return "This person is already a workspace member.";
+    if (error.code === "member_owns_projects")
+      return "Transfer this member’s projects before removing them.";
     if (error.code === "invitation_pending")
       return "An invitation is already pending for this address.";
   }

@@ -125,7 +125,13 @@ function OwnWorkspaceProfile() {
   );
 }
 
-function MemberInformation({ memberId }: { memberId: string }) {
+function MemberInformation({
+  memberId,
+  showName = false,
+}: {
+  memberId: string;
+  showName?: boolean;
+}) {
   const { workspace } = useWorkspace();
   const id = workspace.id;
   const load = useCallback(() => workspaces.member(id, memberId), [id, memberId]);
@@ -146,6 +152,13 @@ function MemberInformation({ memberId }: { memberId: string }) {
     );
   return (
     <dl className="grid gap-3 rounded-md border bg-background p-3 text-sm">
+      {showName && (
+        <div>
+          <dt className="sr-only">Member</dt>
+          <dd className="font-semibold wrap-anywhere">{request.data.name}</dd>
+          <dd className="text-muted-foreground wrap-anywhere">{request.data.email}</dd>
+        </div>
+      )}
       <div>
         <dt className="text-muted-foreground">Skills</dt>
         <dd className="break-words">{request.data.skills.join(", ") || "No skills listed"}</dd>
@@ -307,12 +320,34 @@ function DirectoryResults({ query }: { query: string }) {
   );
 }
 
-export function WorkspaceTeam({ onboarding }: { onboarding: boolean }) {
+export function WorkspaceTeam({
+  onboarding,
+  selectedMember,
+}: {
+  onboarding: boolean;
+  selectedMember?: string;
+}) {
   const { workspace } = useWorkspace();
   const [query, setQuery] = useState("");
   return (
     <>
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Team members</h1>
+      {selectedMember && (
+        <section className={`mt-5 max-w-xl ${panel}`} aria-labelledby="selected-member-title">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
+            <h2 id="selected-member-title" className="font-semibold">
+              Member details
+            </h2>
+            <Link
+              href={`/workspaces/${workspace.id}/team`}
+              className="rounded text-sm text-accent-foreground hover:underline"
+            >
+              Clear selection
+            </Link>
+          </div>
+          <MemberInformation memberId={selectedMember} showName />
+        </section>
+      )}
       {onboarding && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-4 rounded-lg border bg-card p-4">
           <p className="text-sm text-muted-foreground">

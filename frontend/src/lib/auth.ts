@@ -34,13 +34,8 @@ function profile(payload: unknown): Profile {
   return payload as Profile;
 }
 
-export async function cookieMutation<T>(
-  endpoint: `/api/v1/${string}`,
-  decode: (payload: unknown) => T,
-  data?: object,
-  method = "POST",
-): Promise<T> {
-  const csrf = await apiRequest(
+export function requestCsrfToken() {
+  return apiRequest(
     "/api/v1/auth/csrf",
     (payload) => {
       if (
@@ -55,10 +50,21 @@ export async function cookieMutation<T>(
     },
     { credentials: "include" },
   );
+}
+
+export async function cookieMutation<T>(
+  endpoint: `/api/v1/${string}`,
+  decode: (payload: unknown) => T,
+  data?: object,
+  method = "POST",
+  timeoutMs?: number,
+): Promise<T> {
+  const csrf = await requestCsrfToken();
   const headers: Record<string, string> = { "X-CSRF-Token": csrf };
   if (data) headers["Content-Type"] = "application/json";
   return apiRequest(endpoint, decode, {
     method,
+    timeoutMs,
     credentials: "include",
     headers,
     body: data ? JSON.stringify(data) : undefined,

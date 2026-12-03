@@ -119,6 +119,182 @@ Signup now creates a browser session without sending email. Existing accounts ca
 
 All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, formatting, type checks, and the production build. Headless Chrome confirmed signup and password sign-in with SMTP stopped, then confirmed a signed-out invitee could create an account and accept a real workspace invitation. The migration was applied to the running local database.
 
+## Phase 4 · Design system and application shell
+
+**Date** 2026-12-01
+
+**Status** Complete for the requested interface scope
+
+### Implemented
+
+- Added a public landing page and features section. The existing health page moved to `/connectivity`.
+- Added an off-white design system with the `#7950D8` accent, Inter typography, shared iconography, and reusable buttons, inputs, cards, tables, dialogs, menus, and loading skeletons.
+- Added a desktop sidebar, a mobile and tablet navigation drawer, top navigation, a workspace switcher, an account menu, global search, and a notification menu.
+- Connected the dashboard, team preview, role-based actions, workspace switching, profile settings, and sign-out to the existing APIs. Search covers shell destinations, the caller’s workspaces, and people in the active workspace. Notifications use the pending invitation inbox.
+- Added upcoming states for planned modules, keyboard and focus support, reduced-motion styling, loading and empty states, and a workspace error boundary.
+
+### Verification
+
+- `npm run lint`, `npm run format:check`, `npm run typecheck`, and `npm run build` passed.
+- `npm run test:e2e` passed all three Playwright scenarios in headless Chrome against an isolated API and PostgreSQL database. Coverage includes 390 px, 820 px, and 1440 px layouts, keyboard search and focus restoration, live member results, menus, switching, loading, and access errors.
+- Reviewed desktop and mobile renders. The mobile workspace switcher passed a separate browser check.
+
+### Remaining work
+
+- Project, task, calendar, communication, reporting, and AI modules remain planned.
+- The notification menu is limited to invitations returned by the existing inbox API. Search does not index content from planned modules.
+- No database migration or backend change was required for this phase.
+
+## Phase 5 · Core project management
+
+**Date** 2026-12-01
+
+**Status** Complete for the requested project scope
+
+### Implemented
+
+- Added Alembic revision `0005_projects` for projects, project members, milestones, and append-only activity records. Tenant-qualified foreign keys protect organization and project boundaries. Workspace membership removal clears project assignments and requires ownership transfer first for members who own projects.
+- Added authenticated, CSRF-protected project management with separate workspace and project roles, archive and restore, version checks, and date validation. Important project changes and their activity records commit in the same transaction.
+- Added the Projects workspace entry, project creation dialog, server-side search and filtering, sorted and paginated results, and project detail views for overview, members, milestones, and settings. Dashboard counts and activity come from PostgreSQL.
+
+### Verification
+
+- Applied the migration from revision `0004_secure_invitation_bootstrap`, downgraded to that revision, and reapplied it on a disposable PostgreSQL database. `alembic check` reported no schema drift. Applied the additive migration to the local development database and verified database health and all six project route patterns.
+- `pytest -q` passed all 24 tests with PostgreSQL. The new tests cover independent tenants, scoped project and child IDs, pagination, project roles, CSRF, stale versions, date validation, activity immutability, ownership transfer, and immediate membership revocation.
+- Ruff lint and formatting checks and `python -m pip check` passed.
+- Frontend ESLint, Prettier, TypeScript, and the Next.js production build passed. All five Playwright scenarios passed in headless Chrome against an isolated API and PostgreSQL database. Project scenarios cover mobile creation, milestone completion, member roster, activity and settings, archive and restore, and search, filtering, sorting, and pagination. The in-app browser was unavailable in this session.
+
+### Remaining work
+
+- Tasks, dependencies, collaboration, and AI planning are later phases. The project activity panel shows the 25 most recent events.
+
+## Phase 6 · Advanced task management
+
+**Date** 2026-12-01
+
+**Status** Complete for the requested task scope
+
+### Implemented
+
+- Added revision `0006_tasks` for tasks, assignees, subtasks, comments, attachments, dependencies, and append-only activity. Task and child keys carry both organization and project scope. Mutations require an active project and effective Owner or Editor access.
+- Added authenticated task CRUD, status updates with version checks, project-qualified assignments, cycle detection, and private attachment uploads and downloads. Task status and explicit assignment changes have actor-attributed history.
+- Added the project Kanban board and list, priority and status filters, task detail panel, workspace My Tasks, and a due-date Calendar. Kanban moves preview immediately and roll back when the API rejects the change. Project overview uses saved task progress.
+- Task deletion hides the record, removes its prerequisite edges and file contents, and preserves its activity.
+
+### Verification
+
+- Applied the migration from Phase 5, downgraded, and reapplied it on disposable PostgreSQL. `alembic check` reported no schema drift. The local database is on `0006_tasks`, the health endpoint responded successfully, and the running API registers all ten task route patterns.
+- All 27 PostgreSQL-backed Pytest cases passed. New coverage includes CRUD, stale versions, cross-project and cross-tenant boundaries, Viewer restrictions, direct row-level policies, assignment history, status transitions, dependency cycles, subtask scoping, and private attachment downloads.
+- Ruff lint and formatting and Python dependency checks passed. ESLint, Prettier, TypeScript, and the Next.js production build passed.
+- All 7 Playwright cases passed in headless Chrome. Task coverage includes mobile task editing, assignment, subtasks, comments and attachment download, My Tasks and Calendar, drag-and-drop, rollback on conflict, and project progress. The in-app browser was unavailable.
+
+### Remaining work
+
+- Task attachments use PostgreSQL with a 5 MiB per-file limit and up to 10 files per task. The private document pipeline and S3-compatible storage remain planned.
+- Task details show the 50 latest comments and activity records. Project dependency analysis and blocker reporting are planned separately.
+
+## Phase 7 · Human-in-the-loop approval infrastructure
+
+**Date** 2026-12-01
+
+**Status** Complete for the requested approval scope
+
+### Implemented
+
+- Added revision `0007_approvals` for project-scoped requests, immutable revisions, human decisions, one execution receipt per request, and append-only audit records.
+- Added the registered action policies for proposed plans, task creation, assignments, deadlines, priority, dependencies, project scheduling, and supported deletion and archive actions. Read-only capabilities are classified separately.
+- Added project-scoped submission, review, revision, cancellation, revision history, and execution APIs. Decisions bind to the reviewed digest. Review requires an independent workspace Owner or Manager with applicable project access.
+- Added the Approval Center with original and proposed state, reasoning, evidence, affected resources, consequences, decisions, and execution results. Added fixtures using both manual and trusted scoped submissions with no LLM.
+- Added synchronous execution under the existing workspace write lock. Approval rechecks identity, active access, expiry, policy version, target versions, and evidence. Failed handlers roll back their business writes and keep an audited receipt.
+
+### Verification
+
+- Verified upgrade from `0006_tasks`, downgrade, and re-upgrade on disposable PostgreSQL. `alembic check` reported no schema drift. Applied `0007_approvals` locally and verified database health and all ten registered approval route patterns.
+- All 36 PostgreSQL-backed Pytest tests passed. Approval coverage includes self-approval and role denial, cross-tenant access, reviewed revision mismatches, rejection, changes requested, cancellation, expiry, requester and reviewer revocation, concurrent replay, stale resources, and rollback of a partially executed plan. Tested every registered mutation handler.
+- Ruff, formatting, and Python dependency checks passed. Frontend ESLint, Prettier, TypeScript, and the Next.js production build passed.
+- All 9 Playwright tests passed in headless Chrome against an isolated API and PostgreSQL database. Approval journeys covered mobile read and cancellation and independent review through change request, revision, execution, and verification of the updated task. The in-app browser was unavailable.
+
+### Remaining work
+
+- Connect the scoped proposal capability to the planned AI provider and orchestration layer. The current phase uses manual submissions and scoped fixtures.
+- Execution runs synchronously with approval. A durable worker and outbox remain later infrastructure.
+
+## Phase 8 · AI project planning
+
+**Date** 2026-12-02
+
+**Status** Implemented and verified with mocked providers
+
+### Implemented
+
+- Added backend OpenAI and Gemini REST adapters with provider-supported JSON Schema output and a LangGraph draft workflow. The planner records model and prompt versions, attempted calls, reported token usage, and configured cost estimates.
+- Added clarification before generation and after a provider request. Pydantic and deterministic validators check dates, dependency cycles, prerequisite ordering, authorized team references, skill matches, and daily and weekly workload before showing or submitting a completed draft.
+- Added the seven-step project wizard with team profile selection, generation feedback, editable plan, dependency preview, independent approval, and execution result. Drafts can be resumed from recent planning runs.
+- Added migration `0008_planning` for owner-scoped planning runs and workspace-level approvals. Approval revalidates the draft and roster under the workspace lock, then creates the project, team, milestones, tasks, subtasks, and dependency edges in one transaction. The deciding reviewer owns the new project.
+
+### Verification
+
+- Upgraded and downgraded a disposable copy containing Phase 7 approval data. Existing revision counts and digests matched through upgrade, downgrade, and re-upgrade. `alembic check` reported no schema drift. Applied the migration locally and verified database health and all four planner route patterns.
+- PostgreSQL-backed Pytest returned 43 passed and 1 skipped. Planning coverage includes both provider request shapes, clarification with zero calls, retry accounting, invalid plans, stale roster, cross-workspace access, independent approval, idempotency, and transactional rollback. The optional cost-bearing real-provider smoke test was skipped.
+- Ruff, formatting, and Python dependency checks passed. Frontend ESLint, Prettier, TypeScript, and Next.js production builds passed.
+- All 11 Playwright tests passed across two groups in headless Chrome. The in-app browser was unavailable. The two planning scenarios exercised clarification, recent run recovery, draft edits, deferred project creation, and publication through an independent manager. The browser groups use separate test API instances to preserve the registration rate limit.
+
+### Remaining work
+
+- A deployment needs one configured backend provider and model. The optional real-provider test and its cost controls are documented in the [planner guide](AI_PROJECT_PLANNING.md).
+- Availability validation uses profile hours for the draft workload. Cross-project workload and calendar exceptions remain future work.
+
+## Phase 9 · Event-driven project intelligence
+
+**Date** 2026-12-02
+
+**Status** Implemented and verified
+
+### Implemented
+
+- Added NetworkX dependency validation, topological ordering, direct and transitive traversal, blocker detection, duration-based critical paths, deadline slack, forecast completion, and delay simulations. Added explicit versioned dependency commands alongside the existing task editor.
+- Added migration `0009_intelligence` with a transactional PostgreSQL outbox, commit-time event capture, and project-scoped health snapshots. Redis and Celery Beat wake the worker. Each claim commits its snapshot, derived blocker events, and processing receipt together. Failures back off and have a bounded retry state.
+- Added deterministic risk evidence for overdue tasks, blockers, slack, missing estimates, workload, and milestone progress. Added the React Flow dependency graph and AI Insights dashboard with current project-scoped evidence.
+- Analytics and simulations perform no corrective writes. Future AI-generated corrections use the existing approval registry.
+
+### Verification
+
+- Ran the migration upgrade, downgrade, and re-upgrade on a disposable database. Alembic reported no schema drift. Applied it to local development PostgreSQL and verified health and the four new API paths.
+- All 49 backend tests passed. The optional real-provider test from Phase 8 was skipped. New coverage includes cycles, disconnected graphs, schedule slack and delay propagation, tenant boundaries, scoped worker access, retry rollback, terminal failure, and duplicate processing.
+- Native Redis 7.4.8, Celery Beat, and a restricted Celery worker processed events end to end. Completing a prerequisite refreshed the snapshot and cleared the downstream blocker. Compose YAML was checked. Docker was unavailable on this host.
+- All 12 Playwright scenarios passed in headless Chrome across two groups. The new scenario verified the interactive dependency graph, blocker evidence, delay simulation, and mobile layout. The in-app browser was unavailable.
+- Ruff, Python dependency checks, ESLint, Prettier, TypeScript, and the Next.js production build passed.
+
+### Scheduling and operations
+
+- Forecasts use workspace-local dates, eight-hour weekdays, and remaining task effort. Workload signals use project-local assignments and recorded availability. Holidays, cross-project commitments, and resource leveling remain outside the forecast.
+- Background snapshots require Redis, Celery Worker, and Celery Beat. Insights use committed data for live calculations when a snapshot is absent or stale. [Scheduling assumptions and worker setup](PROJECT_INTELLIGENCE.md)
+
+## Phase 10 · Real-time team collaboration
+
+**Date** 2026-12-02
+
+**Status** Implemented and verified
+
+### Implemented
+
+- Added workspace and project channels, private rosters, and one-to-one direct messages. PostgreSQL stores message history, edits, deletion placeholders, one-level threads, reactions, mentions, read receipts, notifications, and an append-only metadata event stream.
+- Authenticated WebSockets using the existing HttpOnly session cookie. REST enforces CSRF for mutations. Both interfaces validate current workspace, project, and conversation access. Migration `0010_chat` adds forced row-level security.
+- Added local fanout and Redis Pub/Sub for committed event references. Reconnect and periodic synchronization recover updates from PostgreSQL. Added the responsive Messages page, channel and member controls, threads, unread badges, and the notification menu integration.
+- Chat text stays plain and untrusted. The event stream contains identifiers and event kinds. Collaboration does not start AI or change project tasks.
+
+### Verification
+
+- Ran `alembic downgrade 0009_intelligence`, `alembic upgrade head`, and `alembic check` on a disposable PostgreSQL database. Applied the additive migration to local development. Verified local database health and all ten chat paths in OpenAPI.
+- Ran `pytest -q -ra` with disposable PostgreSQL and Redis. 53 passed, and the optional cost-bearing real-provider planner smoke test was skipped. Coverage includes RLS under a restricted role, cross-tenant and cross-channel attempts, session and origin rejection, workspace revocation, reconnect, duplicate sends, message persistence, and cross-instance event delivery.
+- Ran all 13 Playwright scenarios in headless Chrome against isolated PostgreSQL, Redis and Mailpit. The collaboration scenario covered two signed-in users, live updates on a 390-pixel mobile layout, mentions, notification reads, reactions, thread replies, edits, deletion and reload. The in-app browser was unavailable.
+- Ruff, Python dependency checks, ESLint, Prettier, TypeScript, and the Next.js production build passed.
+
+### Operational limits and remaining work
+
+- Redis hints are transient, with an eight-second synchronization fallback. Notification history shows the most recent 50 accessible items. Read state uses one watermark per conversation.
+- Production load and retention exercises remain future work. The event stream is available for a future authorized consumer. [Collaboration setup and permissions](TEAM_COLLABORATION.md)
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

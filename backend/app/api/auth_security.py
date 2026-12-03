@@ -4,6 +4,7 @@ from hmac import compare_digest
 from hmac import digest as hmac_digest
 
 from fastapi import Request, Response
+from starlette.requests import HTTPConnection
 
 from app.core.config import Settings
 from app.domain.identity import IdentityError, SessionTokens, new_token
@@ -53,7 +54,7 @@ class BrowserAuth:
         for key in (self.access, self.refresh, self.seed):
             response.delete_cookie(key, path="/", secure=self.secure, httponly=True, samesite="lax")
 
-    def cookie(self, request: Request, key: str) -> str | None:
+    def cookie(self, request: HTTPConnection, key: str) -> str | None:
         value = request.cookies.get(key, "")
         return value if TOKEN.fullmatch(value) else None
 

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from typing import Literal
 from urllib.parse import urlsplit
 
@@ -14,6 +15,8 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     database_url: SecretStr
     migration_database_url: SecretStr | None = None
+    intelligence_database_url: SecretStr | None = None
+    redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     frontend_origin: str = "http://127.0.0.1:3000"
     auth_secret: SecretStr | None = None
@@ -25,6 +28,18 @@ class Settings(BaseSettings):
     smtp_sender: str = "accounts@operate-ai.test"
     smtp_username: str | None = None
     smtp_password: SecretStr | None = None
+
+    ai_provider: Literal["openai", "gemini"] | None = None
+    ai_model: str | None = None
+    openai_api_key: SecretStr | None = None
+    gemini_api_key: SecretStr | None = None
+    ai_timeout_seconds: int = Field(default=12, ge=1, le=20)
+    ai_max_attempts: int = Field(default=2, ge=1, le=2)
+    ai_max_output_tokens: int = Field(default=8000, ge=1000, le=16000)
+    ai_runs_per_hour: int = Field(default=8, ge=1, le=100)
+    ai_workspace_runs_per_hour: int = Field(default=24, ge=1, le=500)
+    ai_input_usd_per_million: Decimal | None = Field(default=None, ge=0)
+    ai_output_usd_per_million: Decimal | None = Field(default=None, ge=0)
 
     @field_validator("frontend_origin")
     @classmethod
@@ -42,7 +57,7 @@ class Settings(BaseSettings):
             raise ValueError("Use an HTTP(S) origin without a trailing slash")
         return value
 
-    @field_validator("database_url", "migration_database_url")
+    @field_validator("database_url", "migration_database_url", "intelligence_database_url")
     @classmethod
     def validate_database_url(cls, value: SecretStr | None) -> SecretStr | None:
         if value is None:

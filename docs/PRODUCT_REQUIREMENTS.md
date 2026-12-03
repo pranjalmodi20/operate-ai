@@ -19,7 +19,7 @@ Role and resource rules are defined in the [API contracts](API_CONTRACTS.md) and
 
 | Capability | Expected behavior |
 | --- | --- |
-| Workspace and collaboration | Account holders can join multiple workspaces through invitations. Workspace members can create projects and tasks, assign active members, change status, add comments, and see committed updates. Overview surfaces show progress, blocked tasks, upcoming deadlines, and approval activity according to role. |
+| Workspace and collaboration | Account holders join multiple workspaces through invitations. Projects have an owner, members, a timeline, a lifecycle, milestones, and an activity feed. Project dashboards show milestone completion and upcoming dates from committed records. Teams manage tasks and assignments through a board, list, My Tasks, and Calendar. Teams collaborate in workspace and project channels and direct messages, with threaded replies, reactions, mentions, unread counts, and in-app notifications. Channel access follows current workspace and project permissions. |
 | Brief to plan | An authenticated member submits a natural language brief and receives a structured draft with milestones, tasks, acceptance criteria, suggested ordering, and explicit assumptions. Existing projects or assignments referenced by the draft must resolve within the workspace. Reviewers can see the proposed changes before they appear in the project plan. |
 | Dependencies and blockers | Teams can add task dependencies, see unresolved prerequisites, and trace downstream impact. Dependency insertion rejects cycles. A blocker view identifies the unresolved prerequisites and affected tasks. |
 | Workspace Q&A | Answers use current, authorized project records and indexed documents. Citations lead to source records or file sections the caller can still access. The experience reports missing evidence, partial indexing, and provider errors. |
@@ -44,6 +44,6 @@ Role and resource rules are defined in the [API contracts](API_CONTRACTS.md) and
 
 ## Initial release boundaries
 
-The initial product supports workspace-wide content visibility. Guest access, per-project privacy, external AI actions, cross-tenant learning, custom roles, and billing are outside the initial release. Ownership, workspace membership, and destructive administrative operations use dedicated human endpoints.
+Workspace Owners can manage all projects in their workspace. Workspace Managers can create projects. Other project access comes from explicit assignments as Owner, Editor, or Viewer. Guest access, external AI actions, cross-tenant learning, custom roles, and billing are outside the initial release. Ownership, workspace membership, and destructive administrative operations use dedicated human endpoints.
 
 See the [development roadmap](DEVELOPMENT_ROADMAP.md) for release sequencing and gates.

@@ -31,7 +31,7 @@ PostgreSQL is authoritative for product state, runs, audit records, and outbox n
 | `backend/app/persistence/` and `backend/alembic/` | SQLAlchemy mappings, repositories, transactions, tenant context, and Alembic migrations. |
 | `backend/app/ai/` | LangGraph workflows, typed tools and proposals, retrieval, provider adapters, and structured output validation. |
 | `backend/app/workers/` | Celery entry points, indexing, run processing, risk calculation, proposal execution, and outbox dispatch. |
-| `backend/tests/` and `frontend/e2e/` | Pytest unit and integration coverage and Playwright user journeys. |
+| `backend/tests/` and `frontend/tests/` | Pytest unit and integration coverage and Playwright user journeys. |
 
 ## Tenant and identity boundaries
 
@@ -41,15 +41,27 @@ PostgreSQL is authoritative for product state, runs, audit records, and outbox n
 - Enforce workspace-scoped visibility in retrieval and object access. Authorize signed downloads before issuing short-lived URLs. Revoke future authorization immediately on deletion or membership loss. An already issued URL can remain usable until it expires or its object is removed.
 - Validate WebSocket origin and session at connection, on delivery, and periodically while idle. Terminate invalid subscriptions. Notifications carry workspace-scoped invalidation metadata, and clients fetch current data through authorized endpoints.
 
+## Project management
+
+The workspace routes resolve identity and membership before handing project operations to the project domain. Projects add a visibility check against the workspace Owner or the project roster. The domain applies the effective project role and sets transaction-local project scope for child operations. The browser uses a versioned REST resource and refetches details after successful mutations. Project changes and activity records commit together, and the existing workspace write lock serializes membership and project updates. See the [project API contracts](API_CONTRACTS.md#project-management) and [database design](DATABASE_DESIGN.md#phase-5-project-records).
+
+## Task management
+
+Tasks use the same request authorization and tenant write lock as projects. Project roles govern the Kanban board, task list, and detail panel. Workspace-wide My Tasks and Calendar query visible project rows and use assignment or due date filters. Task mutations and activity commit in one transaction. Project detail progress aggregates active tasks directly from PostgreSQL. The browser previews moves and restores the prior state when the API rejects a change. See the [task API](API_CONTRACTS.md#task-management).
+
+## Human-in-the-loop approvals
+
+The approval domain separates a request, immutable revisions, reviewer decisions, and the execution receipt. Approval routes reuse project authorization and the workspace write lock. They only apply registry-backed actions whose reviewed digest and resource snapshot still match. The execution savepoint rolls back a failed handler and keeps an auditable failure receipt. Agent proposal submission is a server-side capability. The independently authenticated reviewer controls execution. See the [approval policy](HITL_POLICY.md).
+
 ## AI, retrieval, and risk
 
-LangGraph workflows handle intent routing, retrieval, plan drafting, risk explanation, and recommendation generation. Tools receive a validated workspace context and expose narrowly scoped reads and proposal submission. No workflow receives credentials for business mutation. Separate the proposal executor from the AI runtime with distinct service permissions.
+The planning workflow uses LangGraph to call the configured provider and verify a structured draft. The workflow has no database write capability. The planning domain records its result and submits the reviewed revision through the approval service. Intent routing, retrieval, risk explanation, and recommendation generation are later workflows. Tools receive a validated workspace context and expose narrowly scoped reads and proposal submission. No workflow receives credentials for business mutation. Separate the proposal executor from the AI runtime with distinct service permissions.
 
 Use provider adapters for structured generation and embeddings. Configure provider, model, timeouts, quotas, and permitted data transfer per deployment. Keep keys server-side. Validate fields and resource references on the backend. Treat retrieved content and model output as data, including text that asks the system to take actions. Store run status and validated outputs with provenance. Bound retries and workflow steps.
 
 Upload to a staging key, capture an immutable snapshot under a server-controlled key, and verify that snapshot before making it available. Parse verified files in bounded workers and chunk them with source locators. Index chunks and selected project content using pgvector. Search only current ready content in the caller's tenant and embedding space. Recheck source permissions on answer and citation reads. Changing embedding spaces requires reindexing and a readiness check before switching traffic.
 
-Construct a project DAG with NetworkX from committed dependency edges. Compute blockers and downstream impact from the graph. Persist deterministic signals as risk assessments. Add Scikit-learn predictions after representative labeled data, time-based validation, and sufficient quality are demonstrated. Initially keep training and prediction scoped to each workspace.
+Project intelligence uses NetworkX over committed project tasks and edges. PostgreSQL captures the changes in a durable outbox. Celery and Redis wake a scoped worker that writes a health snapshot and its receipt in one transaction. The API calculates live when a snapshot is unavailable or stale. Add Scikit-learn predictions after representative labeled data, time-based validation, and sufficient quality are demonstrated. Initially keep training and prediction scoped to each workspace. [Scheduling and worker guide](PROJECT_INTELLIGENCE.md)
 
 ## Consistency and operations
 
@@ -60,3 +72,9 @@ Construct a project DAG with NetworkX from committed dependency edges. Compute b
 - Separate production credentials by service. Use encrypted transports and storage, and rehearse database restoration, object recovery, and release rollback during hardening.
 
 See the [database design](DATABASE_DESIGN.md) and [API contracts](API_CONTRACTS.md) for schema and interface details.
+
+## Team collaboration
+
+The collaboration domain owns conversations, message history, mentions, notifications and read state. FastAPI authorizes REST writes with the existing cookie session, CSRF protection and workspace write lock. The WebSocket adapter accepts an explicit allowed origin and uses the same browser session. It rechecks workspace access while idle and current channel and project access before each event. PostgreSQL RLS adds a separate database boundary.
+
+Committed mutations append metadata to `chat_events`. The API broadcasts only the event UUID across Redis using a workspace topic. Socket workers resolve and filter those references against PostgreSQL and send invalidation hints. Clients refetch state from REST when notified and on periodic synchronization. Missed Redis messages and reconnects therefore recover from committed history. Chat events do not trigger task, project or AI actions. [Collaboration service details](TEAM_COLLABORATION.md)
