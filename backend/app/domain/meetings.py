@@ -123,7 +123,7 @@ def queue(db, meeting, actor, filename, source, recording_consent):
     )
 
 
-def submit_action(db, meeting, project, actor, id, data):
+def submit_action(db, meeting, project, actor, id, data, *, defer_execution=False):
     if project is None:
         raise IdentityError(
             422,
@@ -151,6 +151,7 @@ def submit_action(db, meeting, project, actor, id, data):
         reasoning="A meeting organizer reviewed this proposed task and shared it for approval.",
         evidence=[EvidenceInput(kind="project", id=project.project.id)],
         expires_in_minutes=1440,
+        defer_execution=defer_execution,
     )
     action.approval_id = approval.id
     organizations.audit(

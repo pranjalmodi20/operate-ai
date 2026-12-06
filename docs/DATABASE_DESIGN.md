@@ -97,3 +97,11 @@ Forced row-level security uses current workspace membership, project visibility,
 Revision `0012_meetings` creates `meetings`, `meeting_participants`, `meeting_recordings`, `meeting_transcripts`, `meeting_summaries`, `meeting_decisions`, `meeting_actions`, and `meeting_jobs`. Tenant-qualified references bind each child to its meeting and link a submitted action to one approval. Job consent data records the authorizing actor, time, and recording consent. Recordings are transient private data. Transcript segments retain text and optional start and end timestamps.
 
 The worker claims jobs with row locks, fences writes with a lease ID, and persists a report and its decision and action rows atomically. API-facing row policies check current workspace membership, project visibility, and meeting membership. Scoped worker policies control recording and transcript access. Workspace audit events record creation, source authorization, and action submission without copying meeting contents. [Schema and worker operations](MEETING_INTELLIGENCE.md)
+
+## Phase 13 workspace retrieval
+
+Revision `0013_rag` creates `rag_sources`, `rag_chunks`, `rag_threads`, and `rag_turns`. Sources record their tenant, project, access resource, monotonic revision, index status and worker lease. Chunks include these scope keys, the indexed source revision, source locator, normalized content, a generated keyword vector, and an optional `vector(1536)` embedding. Source triggers invalidate previous revisions before asynchronous work. Owner-scoped history references chunk IDs and excerpt offsets. [RAG schema and permissions](WORKSPACE_RAG.md)
+
+## Phase 14 agent orchestration
+
+Revision `0014_agents` adds owner-scoped `agent_runs`, a leased `agent_jobs` queue, a deferred execution flag on approval requests, and PostgreSQL checkpoint tables in `agent_checkpoints`. The public run holds its tenant and resource references, workflow input, reserved model budget and structured result. Queue rows contain routing identifiers and lease state. The API role does not need checkpoint access. [Checkpoint and role setup](AGENT_ORCHESTRATION.md)

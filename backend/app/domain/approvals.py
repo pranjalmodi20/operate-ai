@@ -289,6 +289,7 @@ def submit(
     reasoning: str,
     evidence: list[EvidenceInput],
     expires_in_minutes: int,
+    defer_execution: bool = False,
 ) -> ApprovalRequest:
     """Trusted proposal capability. The caller must supply a validated human/project scope."""
     policy = action_policy.policy_for(action_type)
@@ -299,6 +300,7 @@ def submit(
         project_id=scope.project.id,
         initiator_id=requester.id,
         agent_name=agent_name,
+        deferred_execution=defer_execution,
         action_type=action_type,
         target_id=target_id,
         status="pending",
@@ -327,6 +329,8 @@ def submit_plan(
     requester: User,
     run: PlanningRun,
     version: int,
+    *,
+    defer_execution: bool = False,
 ) -> UUID:
     if run.version != version or run.plan is None:
         raise IdentityError(409, "planner_version_conflict", "Reload the completed draft first.")
@@ -341,6 +345,7 @@ def submit_plan(
         project_id=None,
         initiator_id=requester.id,
         agent_name="AI Project Planner",
+        deferred_execution=defer_execution,
         action_type=action,
         target_id=run.id,
         status="pending",

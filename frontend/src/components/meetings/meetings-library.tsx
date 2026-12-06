@@ -50,11 +50,11 @@ function useTick() {
   return tick;
 }
 
-export function MeetingsLibrary() {
+export function MeetingsLibrary({ initialMeeting }: { initialMeeting?: string }) {
   const { workspace } = useWorkspace();
   const tick = useTick();
   const [creating, setCreating] = useState(false);
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initialMeeting);
   const [cursor, setCursor] = useState<string>();
   const list = useLoad(
     useCallback(() => {

@@ -243,7 +243,8 @@ def approve(
     review = approvals.get(db, scope, approval_id)
     persist_expiry(db, review, actor, approvals.is_reviewer(review, actor))
     approvals.decide(db, review, actor, data.digest, "approved", None)
-    approvals.execute(db, review, actor)
+    if not review.request.deferred_execution:
+        approvals.execute(db, review, actor)
     response = detail(db, review, actor)
     db.commit()
     return response

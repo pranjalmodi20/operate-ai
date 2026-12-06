@@ -9,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException
 
 from app.ai.providers import Provider
+from app.ai.rag import Embedder
+from app.api.agents import router as agent_router
 from app.api.approvals import router as approval_router
 from app.api.auth import router as auth_router
 from app.api.auth_security import CSRF_HEADER, BrowserAuth
@@ -29,6 +31,7 @@ from app.api.meetings import router as meeting_router
 from app.api.organizations import router as organization_router
 from app.api.planning import router as planning_router
 from app.api.projects import router as project_router
+from app.api.rag import router as rag_router
 from app.api.tasks import router as task_router
 from app.core.config import Settings
 from app.core.logging import configure_logging, logger
@@ -41,6 +44,8 @@ def create_app(
     *,
     planning_provider: Provider | None = None,
     meeting_provider: Provider | None = None,
+    rag_provider: Provider | None = None,
+    rag_embedder: Embedder | None = None,
 ) -> FastAPI:
     config = settings if settings is not None else Settings()
     configure_logging(config.log_level)
@@ -61,6 +66,8 @@ def create_app(
     application.state.settings = config
     application.state.planning_provider = planning_provider
     application.state.meeting_provider = meeting_provider
+    application.state.rag_provider = rag_provider
+    application.state.rag_embedder = rag_embedder
     application.add_exception_handler(HTTPException, handle_http_error)
     application.add_exception_handler(RequestValidationError, handle_validation_error)
     application.add_exception_handler(ServiceUnavailable, handle_unavailable)
@@ -75,6 +82,8 @@ def create_app(
     application.include_router(chat_router)
     application.include_router(document_router)
     application.include_router(meeting_router)
+    application.include_router(rag_router)
+    application.include_router(agent_router)
     application.include_router(socket_router)
 
     @application.exception_handler(IdentityError)

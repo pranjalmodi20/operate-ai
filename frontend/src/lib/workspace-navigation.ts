@@ -47,9 +47,8 @@ export const workspaceSections = [
     slug: "ai-assistant",
     label: "AI Assistant",
     group: "Intelligence",
-    available: false,
-    description:
-      "Workspace questions and AI-assisted planning will appear here when the assistant is available.",
+    available: true,
+    description: "",
   },
   {
     slug: "ai-insights",
@@ -61,6 +60,13 @@ export const workspaceSections = [
   {
     slug: "approval-center",
     label: "Approval Center",
+    group: "Intelligence",
+    available: true,
+    description: "",
+  },
+  {
+    slug: "agent-activity",
+    label: "Agent Activity",
     group: "Intelligence",
     available: true,
     description: "",

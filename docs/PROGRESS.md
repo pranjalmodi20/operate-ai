@@ -342,6 +342,51 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 
 - Live provider calls were outside test verification. Deployments opt in with `MEETING_AI_ENABLED=true` and configure analysis and, if needed, transcription. Recordings use expected audio containers up to 10 MiB. Project-linked meetings support task submission. [Meeting setup, consent, and verification](MEETING_INTELLIGENCE.md)
 
+## Phase 13 · Workspace retrieval and Assistant
+
+**Date** 2026-12-06
+
+**Status** Implemented and verified with synthetic providers
+
+### Implemented
+
+- Added PostgreSQL source tracking and a leased Celery ingestion pipeline for ready document text, team channel messages, meeting transcripts, project and task descriptions, and task comments. Source writes invalidate the prior generation transactionally. The worker normalizes and chunks text, generates optional OpenAI or Gemini embeddings, and writes pgvector and keyword projections.
+- Added hybrid ranking over currently authorized source versions. Before an answer is streamed, the server validates every citation against the retrieved excerpt and rechecks current permissions. Saved history stores excerpt offsets and source pointers. Exact counts, deadlines, and completion percentages use live SQL.
+- Added the Assistant UI with workspace and project context, private chat history, suggested questions, index status, streamed answer sections, citations and source previews.
+
+### Verification
+
+- Upgraded, downgraded, and reapplied revision `0013_rag` on disposable PostgreSQL with pgvector. `alembic check` found no schema drift. Applied the migration to local development and checked database health and all five Assistant API paths.
+- `pytest -q -ra` passed 67 tests with isolated PostgreSQL and Redis. The optional paid planner-provider smoke test was skipped. The evaluation fixture covers lexical and semantic relevance, verified excerpts, missing knowledge, prompt injection, cross-tenant exclusion, current source versions, and permission revocation.
+- All 16 Playwright scenarios passed. The mobile Assistant journey used Redis and a real Celery worker with synthetic evidence selection and verified streaming, a source preview, and persisted history. Ruff, dependency checks, ESLint, Prettier, TypeScript and the Next.js production build passed.
+
+### Operational limits
+
+- Live embedding and answer-provider calls were not exercised. Knowledge indexing requires `RAG_ENABLED=true` and an authorized provider configuration for hybrid search. Direct messages are excluded from the corpus. Production retrieval quality and exact-vector ranking should be measured with representative authorized traffic. [Workspace RAG setup and evaluation](WORKSPACE_RAG.md)
+
+## Phase 14 · Agentic AI orchestration
+
+**Date** 2026-12-06
+
+**Status** Implemented and verified
+
+### Implemented
+
+- Added a deterministic LangGraph supervisor and six workflows for planning, monitoring, risks, knowledge, meetings, and reporting. Scoped adapters reuse existing domain services and persist concise tool summaries, evidence, and execution state.
+- Added a leased PostgreSQL queue and persistent LangGraph checkpoints in a restricted schema. Reports and knowledge answers provide authorized project data or evidence. Sensitive workflows use the existing approval policy and execution service.
+- Added Agent Activity with workflow launch, status, evidence, approval links, and execution results. Agents pause on an interrupt until the persisted approval has a terminal decision. The resumed worker rereads the current reviewer, approved revision and execution receipt.
+- Bounded graph traversal, provider deadlines, worker time limits, retries, and per-run model budget. Publication and task creation remain idempotent across worker recovery.
+
+### Verification
+
+- Upgraded, downgraded to `0013_rag`, and reapplied revision `0014_agents` on disposable PostgreSQL. Alembic detected no schema drift. Applied the migration locally and verified database health and both Agent Activity API paths.
+- `pytest -q -ra --tb=short` passed 73 tests with disposable PostgreSQL and Redis. The optional paid planner-provider test was skipped. Agent tests cover routing, tenant and project authorization, source waits, approval modification and rejection, fresh checkpoint connections, and interruption after an action committed.
+- All 17 Playwright scenarios passed. The new scenario used two signed-in users, a real Celery worker and PostgreSQL checkpoints to verify mobile risk review, independent approval, workflow resumption and the resulting receipt. An Assistant case hit the previous fixtures’ indexing backlog and passed on a fresh database. Ruff, dependency checks, ESLint, TypeScript, Prettier and the Next.js production build passed.
+
+### Operations
+
+- Production requires a dedicated queue and checkpoint login. Test model responses were synthetic. [Agent setup, limits, and recovery](AGENT_ORCHESTRATION.md)
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

@@ -55,7 +55,7 @@ The approval domain separates a request, immutable revisions, reviewer decisions
 
 ## AI, retrieval, and risk
 
-The planning workflow uses LangGraph to call the configured provider and verify a structured draft. The workflow has no database write capability. The planning domain records its result and submits the reviewed revision through the approval service. Intent routing, retrieval, risk explanation, and recommendation generation are later workflows. Tools receive a validated workspace context and expose narrowly scoped reads and proposal submission. No workflow receives credentials for business mutation. Separate the proposal executor from the AI runtime with distinct service permissions.
+The planning workflow uses LangGraph to call the configured provider and verify a structured draft. The workflow has no database write capability. The planning domain records its result and submits the reviewed revision through the approval service. The Assistant routes supported structured questions to SQL and retrieves authorized evidence for other questions. The Risk Agent uses dependency and workload evidence to propose a corrective task for review. Tools receive a validated workspace context and expose narrowly scoped reads and proposal submission. No workflow receives credentials for business mutation. Separate the proposal executor from the AI runtime with distinct service permissions.
 
 Use provider adapters for structured generation and embeddings. Configure provider, model, timeouts, quotas, and permitted data transfer per deployment. Keep keys server-side. Validate fields and resource references on the backend. Treat retrieved content and model output as data, including text that asks the system to take actions. Store run status and validated outputs with provenance. Bound retries and workflow steps.
 
@@ -86,3 +86,13 @@ The API accepts bounded uploads, validates file names against format signatures,
 ## Meeting intelligence
 
 Meetings bind explicit participant access to current workspace and project authorization. Consented recordings enter a private PostgreSQL staging table. A leased background job sends the authorized audio to the configured speech provider, stores timestamped segments, and removes the original recording. The configured analysis model receives the transcript as untrusted data and returns a validated report with exact source excerpts. An organizer can explicitly share the reviewed title and description of an action through the existing approval service. [Meeting pipeline and consent](MEETING_INTELLIGENCE.md)
+
+## Workspace retrieval
+
+Source triggers enqueue metadata and advance the source revision transactionally. A leased worker loads one scope, normalizes and chunks source text, and stores PostgreSQL full-text projections and pgvector embeddings. Index reads require the current source revision and embedding space plus live workspace, project, and source-specific access. The Assistant routes supported structured questions to scoped SQL. For unstructured questions, the answer model selects exact excerpts and the API validates their citations before streaming. Conversations persist only source pointers and spans for retrieved answers. [Workspace retrieval architecture and operations](WORKSPACE_RAG.md)
+
+## Agent orchestration
+
+A deterministic LangGraph supervisor routes typed requests to planning, monitoring, risk, knowledge, meeting, and reporting nodes. The nodes call the existing scoped domain services. The runtime records tool summaries and source references without exposing model reasoning. PostgreSQL stores a tenant-authorized run, leased queue coordinates, and checkpoints in a separate schema. The control role advances the queue and checkpoints. Business operations reauthorize the initiating user and, for execution, the recorded reviewer.
+
+A sensitive workflow stores a registry-backed proposal and interrupts. The approval record remains authoritative across worker resumes. The resumed node rereads the decision and uses the same centralized executor and idempotent receipt as ordinary approval flows. [Operations and recovery](AGENT_ORCHESTRATION.md)

@@ -15,6 +15,12 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     database_url: SecretStr
     migration_database_url: SecretStr | None = None
+    agent_control_database_url: SecretStr | None = None
+    agent_token_budget: int = Field(default=24000, ge=2000, le=100000)
+    rag_enabled: bool = False
+    rag_database_url: SecretStr | None = None
+    rag_embedding_provider: Literal["openai", "gemini"] | None = None
+    rag_embedding_model: str | None = Field(default=None, pattern=r"^[A-Za-z0-9_.-]{1,100}$")
     meeting_database_url: SecretStr | None = None
     meeting_ai_enabled: bool = False
     meeting_transcription: Literal["openai"] | None = None
@@ -67,7 +73,13 @@ class Settings(BaseSettings):
             raise ValueError("Use an HTTP(S) origin without a trailing slash")
         return value
 
-    @field_validator("database_url", "migration_database_url", "intelligence_database_url")
+    @field_validator(
+        "database_url",
+        "migration_database_url",
+        "intelligence_database_url",
+        "rag_database_url",
+        "agent_control_database_url",
+    )
     @classmethod
     def validate_database_url(cls, value: SecretStr | None) -> SecretStr | None:
         if value is None:

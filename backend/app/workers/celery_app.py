@@ -6,7 +6,7 @@ from sqlalchemy.exc import OperationalError
 from app.core.config import Settings
 from app.persistence.database import create_database_engine
 from app.persistence.document_storage import get_store
-from app.workers import documents, meetings
+from app.workers import agents, documents, meetings, rag
 from app.workers.outbox import drain
 
 settings = Settings()
@@ -28,6 +28,16 @@ app.conf.update(
         "drain-meeting-processing-jobs": {
             "task": "operate_ai.process_meeting",
             "schedule": 5.0,
+            "options": {"expires": 30},
+        },
+        "advance-agent-workflows": {
+            "task": "operate_ai.advance_agent",
+            "schedule": 3.0,
+            "options": {"expires": 30},
+        },
+        "index-workspace-sources": {
+            "task": "operate_ai.index_workspace_source",
+            "schedule": 3.0,
             "options": {"expires": 30},
         },
         "drain-project-intelligence-outbox": {
@@ -89,3 +99,44 @@ def process_meeting():
     if settings.meeting_ai_enabled:
         return meetings.process_one(meeting_engine(), settings)
     return False
+
+
+@lru_cache
+def rag_engine():
+    url = settings.rag_database_url
+    if url is None:
+        if settings.app_env == "production":
+            raise RuntimeError("Set RAG_DATABASE_URL for the scoped indexing worker.")
+        url = settings.database_url
+    return create_database_engine(url.get_secret_value())
+
+
+@app.task(name="operate_ai.index_workspace_source", soft_time_limit=360, time_limit=400)
+def index_workspace_source():
+    if settings.rag_enabled:
+        return rag.process_one(rag_engine(), settings)
+    return False
+
+
+@lru_cache
+def agent_control_engine():
+    url = settings.agent_control_database_url
+    if url is None:
+        if settings.app_env == "production":
+            raise RuntimeError(
+                "Set AGENT_CONTROL_DATABASE_URL for the agent queue and checkpoints."
+            )
+        url = settings.database_url
+    return create_database_engine(url.get_secret_value())
+
+
+@lru_cache
+def agent_business_engine():
+    return create_database_engine(settings.database_url.get_secret_value())
+
+
+@app.task(name="operate_ai.advance_agent", soft_time_limit=70, time_limit=85)
+def advance_agent():
+    if settings.app_env == "production" and settings.agent_control_database_url is None:
+        return False
+    return agents.process_one(agent_business_engine(), agent_control_engine(), settings)

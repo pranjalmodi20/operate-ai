@@ -82,6 +82,14 @@ Open **Documents** or follow **Project documents** from a project's overview. Ap
 
 Open **Meetings** to create a private meeting and upload an authorized transcript or recording. Apply `alembic upgrade head`, enable `MEETING_AI_ENABLED`, and configure the existing Celery services and AI providers. Reviewed task suggestions use the Approval Center. [Meeting setup and recording consent](docs/MEETING_INTELLIGENCE.md)
 
+## Workspace Assistant
+
+Use **AI Assistant** to ask questions in workspace or project context. Apply `alembic upgrade head`, configure Redis and the Celery services, and set `RAG_ENABLED=true` to enable knowledge indexing. Configure an embedding provider for hybrid retrieval and an answer model for verified evidence selection. [Workspace Assistant setup](docs/WORKSPACE_RAG.md)
+
+## Agent Activity
+
+Use **Agent Activity** to start planning, monitoring, risk, knowledge, meeting, and reporting workflows. Apply `alembic upgrade head` and run Redis, Celery Worker, and Celery Beat. Production uses a dedicated control role for its queue and PostgreSQL checkpoints. [Workflow setup and approval behavior](docs/AGENT_ORCHESTRATION.md)
+
 ## Projects
 
 Open a workspace and choose **Projects**. Workspace Owners and Managers can create projects. The project dashboard shows its actual milestones, team, and recent activity. Use **Members** to assign Editors or Viewers, **Milestones** to track deliverables, and **Settings** to update the project, transfer ownership, archive, or restore it. Workspace Owners can manage all projects. Other workspace members only see projects they have joined.

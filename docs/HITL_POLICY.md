@@ -47,3 +47,9 @@ See the [API contracts](API_CONTRACTS.md#approval-infrastructure) for the review
 ## Meeting action items
 
 Meeting analysis produces private suggestions. The organizer must review and explicitly share task text to create a standard `task_create` approval in the linked project. Private transcript evidence stays in Meetings. The independent reviewer and execution constraints for that action still apply. Submission is idempotent per meeting action. Suggested owners and dates are not carried into the submitted payload. [Meeting action review](MEETING_INTELLIGENCE.md)
+
+## Agent interruptions and deferred execution
+
+Agent-originated proposals persist an approval request and then interrupt the checkpointed workflow. The Approval Center authenticates reviewers, verifies the active revision digest, and records the decision. An approval for a deferred request makes the existing workflow eligible to resume on the worker. Pending and changes-requested approvals remain paused. Clients have no resume route.
+
+The resumed node reloads the approval and its recorded reviewer and requires the current tenant and project scope. It applies the ordinary policy, digest, staleness, and execution receipt checks. Approval is authoritative for the reviewed revision, including revisions modified in the Approval Center. Rejection, cancellation, and expiry stop the workflow without applying the proposal. The centralized receipt prevents repeated execution on a worker replay. [Agent orchestration](AGENT_ORCHESTRATION.md)

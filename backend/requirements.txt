@@ -8,6 +8,7 @@ defusedxml==0.7.1
 email-validator==2.3.0
 fastapi==0.165.0
 langgraph==1.2.25
+langgraph-checkpoint-postgres==3.2.1
 langsmith==0.16.4
 networkx==3.7
 psycopg[binary]==3.3.9

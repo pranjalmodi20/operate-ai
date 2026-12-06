@@ -68,6 +68,7 @@ class ApprovalRequest(Base):
     )
     project_id: Mapped[UUID | None]
     initiator_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="RESTRICT"))
+    deferred_execution: Mapped[bool] = mapped_column(server_default="false")
     agent_name: Mapped[str] = mapped_column(String(120))
     action_type: Mapped[str] = mapped_column(String(40))
     target_id: Mapped[UUID]

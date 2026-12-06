@@ -245,3 +245,30 @@ Paths are relative to `/api/v1/workspaces/{workspace_id}/meetings`. Mutations us
 | `POST /{meeting_id}/actions/{action_id}/submit` | Organizer submits reviewed `title` and `description` with `share_with_project_reviewers=true`. Returns the existing or new `approval_id`. |
 
 Processing progresses from awaiting upload to queued, transcribing for audio, analyzing, and ready or failed. Invalid input returns `422`, unsupported access returns `403` or `404`, oversized uploads return `413`, duplicate sources return `409`, and disabled or unconfigured providers return `503`. [Meeting intelligence guide](MEETING_INTELLIGENCE.md)
+
+## Workspace Assistant
+
+Paths are relative to `/api/v1/workspaces/{workspace_id}/assistant`. Mutations require CSRF protection. Threads belong to their creator and project-linked threads require current project access.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /threads` | List the current user's conversations with pagination. |
+| `POST /threads` | Start a conversation with optional `project_id`. |
+| `GET /threads/{thread_id}` | Return paginated questions, answer sections and current citations. Withdraw material when cited sources are no longer authorized or current. |
+| `POST /threads/{thread_id}/ask` | Submit `question` and receive newline-delimited JSON events of type `status`, `part`, `done`, or `error`. Each part has `kind`, `text`, and optional `citation`. |
+| `GET /sources/{chunk_id}` | Return a currently authorized source preview, with `404` for hidden, deleted or superseded chunks. |
+| `GET /index` | Return index counts for visible sources and optional `project_id`. |
+
+Rate limits apply per actor and workspace. [Workspace Assistant guide](WORKSPACE_RAG.md)
+
+## Agent activity
+
+Paths are relative to `/api/v1/workspaces/{workspace_id}/agents`.
+
+| Method and path | Contract |
+| --- | --- |
+| `POST /runs` | Start a run with a workflow or automatic routing, optional project and meeting context, and typed planning or meeting input when required. Returns `202` after persisting the run and job. Uses session and CSRF protection. |
+| `GET /runs` | List runs for the current actor, filtered by current project and meeting access. Supports `page`. |
+| `GET /runs/{id}` | Return status, tool summaries, authorized evidence, approval state and execution receipt. Retired knowledge excerpts are withdrawn. |
+
+Planning accepts `plan_brief` or `revision` with a draft ID, version and typed plan. Planning publication and risk proposals use the explicit `request_approval` flag. A meeting proposal requires `meeting_action` with the action ID, reviewed title and description, and affirmative sharing consent. The Approval Center continues to use its existing decision endpoints. For deferred approvals, the initial execution receipt is `not_started` until the linked workflow resumes. [Agent API lifecycle](AGENT_ORCHESTRATION.md)
