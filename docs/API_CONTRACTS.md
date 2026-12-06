@@ -213,3 +213,35 @@ The channel and message page-size maximum is 100. History includes a stable sequ
 Connect to `/ws/v1/workspaces/{workspace_id}/chat` with the browser session cookie and an origin in the explicit allowlist. The stream provides `{"type":"sync"}` at connection and every eight seconds. A visible change sends `type: "event"`, `event_id`, `channel_id`, an optional `message_id`, and `kind`. Kinds include `channel.created`, `channel.members_changed`, `channel.read`, `message.created`, `message.edited`, `message.deleted`, and `message.reaction`. The browser can deduplicate and refetch current authorized data after an event or reconnect.
 
 After connection, invalid sessions close with `4401`, lost workspace access with `4403`, and client-sent frames with `4400`. The handshake rejects invalid sessions and origins before upgrade. All writes stay on REST. A generic workspace stream for future modules remains planned.
+
+## Workspace documents
+
+Routes below are relative to `/api/v1/workspaces/{workspace_id}/documents`. Write requests use the session cookie and CSRF header. Retrieval rechecks workspace membership, project membership where applicable, and restricted document grants. A hidden resource or mismatched nested ID returns `404`.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /` | List visible metadata and latest-version status. Accepts `q`, `collection` (workspace or a project UUID), `kind`, `status`, `cursor`, and `limit`. |
+| `POST /` | Upload raw bytes with `filename`, optional `project_id`, and optional `restricted`. Returns the document and queued version. |
+| `GET /{document_id}` | Read metadata and descending versions. Use `before` and `limit` to paginate. |
+| `POST /{document_id}/versions` | Upload raw bytes with `filename` as a new version. |
+| `GET /{document_id}/versions/{version_id}/download` | Download through FastAPI with attachment headers after an authorization and integrity check. |
+| `GET /{document_id}/versions/{version_id}/preview` | Read a bounded plain-text excerpt with page, paragraph, or line references. Returns `409` while a preview is unavailable. |
+| `GET /{document_id}/permissions` | List grants by workspace membership ID for an authorized document manager. |
+| `PATCH /{document_id}/permissions/{membership_id}` | Grant or revoke restricted access with `{"allowed":true}` or `{"allowed":false}`. |
+| `DELETE /{document_id}` | Revoke read access to all versions immediately and queue object and text deletion. |
+
+Invalid content and names return `422`, oversized files return `413`, and unavailable storage returns `503`. Downloads and previews expose neither bucket URLs nor object keys. [Workspace document guide](WORKSPACE_DOCUMENTS.md)
+
+## AI meeting intelligence
+
+Paths are relative to `/api/v1/workspaces/{workspace_id}/meetings`. Mutations use the session cookie and CSRF header. Reads require the organizer or a selected participant and current project access when applicable.
+
+| Method and path | Contract |
+| --- | --- |
+| `GET /` | List visible meetings with status, optionally using a UUID cursor. |
+| `POST /` | Create with `title`, optional `project_id`, and up to 40 workspace `participant_ids`. |
+| `GET /{meeting_id}` | Return processing state, transcript segments with optional start/end milliseconds, summary, explicit/inferred decisions, and draft actions with evidence and approval IDs. |
+| `POST /{meeting_id}/source` | Upload raw bytes with `filename` and `processing_consent=true`. Audio additionally requires `recording_consent=true`. Returns `202` after storing a durable job. |
+| `POST /{meeting_id}/actions/{action_id}/submit` | Organizer submits reviewed `title` and `description` with `share_with_project_reviewers=true`. Returns the existing or new `approval_id`. |
+
+Processing progresses from awaiting upload to queued, transcribing for audio, analyzing, and ready or failed. Invalid input returns `422`, unsupported access returns `403` or `404`, oversized uploads return `413`, duplicate sources return `409`, and disabled or unconfigured providers return `503`. [Meeting intelligence guide](MEETING_INTELLIGENCE.md)

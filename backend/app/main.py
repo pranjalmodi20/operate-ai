@@ -15,6 +15,7 @@ from app.api.auth_security import CSRF_HEADER, BrowserAuth
 from app.api.chat import router as chat_router
 from app.api.chat_socket import ChatHub
 from app.api.chat_socket import router as socket_router
+from app.api.documents import router as document_router
 from app.api.errors import (
     ServiceUnavailable,
     error_response,
@@ -24,6 +25,7 @@ from app.api.errors import (
 )
 from app.api.health import router
 from app.api.intelligence import router as intelligence_router
+from app.api.meetings import router as meeting_router
 from app.api.organizations import router as organization_router
 from app.api.planning import router as planning_router
 from app.api.projects import router as project_router
@@ -35,7 +37,10 @@ from app.persistence.database import create_database_engine
 
 
 def create_app(
-    settings: Settings | None = None, *, planning_provider: Provider | None = None
+    settings: Settings | None = None,
+    *,
+    planning_provider: Provider | None = None,
+    meeting_provider: Provider | None = None,
 ) -> FastAPI:
     config = settings if settings is not None else Settings()
     configure_logging(config.log_level)
@@ -55,6 +60,7 @@ def create_app(
     application.state.browser_auth = BrowserAuth(config)
     application.state.settings = config
     application.state.planning_provider = planning_provider
+    application.state.meeting_provider = meeting_provider
     application.add_exception_handler(HTTPException, handle_http_error)
     application.add_exception_handler(RequestValidationError, handle_validation_error)
     application.add_exception_handler(ServiceUnavailable, handle_unavailable)
@@ -67,6 +73,8 @@ def create_app(
     application.include_router(planning_router)
     application.include_router(intelligence_router)
     application.include_router(chat_router)
+    application.include_router(document_router)
+    application.include_router(meeting_router)
     application.include_router(socket_router)
 
     @application.exception_handler(IdentityError)

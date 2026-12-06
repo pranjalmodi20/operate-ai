@@ -15,6 +15,16 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     database_url: SecretStr
     migration_database_url: SecretStr | None = None
+    meeting_database_url: SecretStr | None = None
+    meeting_ai_enabled: bool = False
+    meeting_transcription: Literal["openai"] | None = None
+    meeting_transcription_model: Literal["whisper-1"] = "whisper-1"
+    document_database_url: SecretStr | None = None
+    document_storage: Literal["local", "s3"] = "local"
+    document_local_path: str = ".document-storage"
+    document_s3_bucket: str | None = None
+    document_s3_endpoint: str | None = None
+    document_s3_region: str = "us-east-1"
     intelligence_database_url: SecretStr | None = None
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]

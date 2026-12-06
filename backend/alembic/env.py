@@ -3,7 +3,7 @@ from sqlalchemy.pool import NullPool
 
 from alembic import context
 from app.core.config import Settings
-from app.persistence.chat import Base
+from app.persistence.meetings import Base
 
 settings = Settings()
 target_metadata = Base.metadata

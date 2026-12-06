@@ -16,6 +16,7 @@ import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useAction, useLoad } from "@/components/workspaces/requests";
 import { useWorkspace } from "@/components/workspaces/workspace-shell";
+import { workspacePath } from "@/lib/workspace-navigation";
 import { insightsPath } from "@/lib/intelligence";
 import {
   formatProjectDate,
@@ -357,6 +358,12 @@ export function ProjectDetail({
                 href={insightsPath(id, project.id)}
               >
                 Project insights
+              </Link>
+              <Link
+                className="text-sm font-semibold text-primary underline"
+                href={`${workspacePath(id, "documents")}?project=${project.id}`}
+              >
+                Project documents
               </Link>
             </div>
           </div>

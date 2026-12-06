@@ -295,6 +295,53 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 - Redis hints are transient, with an eight-second synchronization fallback. Notification history shows the most recent 50 accessible items. Read state uses one watermark per conversation.
 - Production load and retention exercises remain future work. The event stream is available for a future authorized consumer. [Collaboration setup and permissions](TEAM_COLLABORATION.md)
 
+## Phase 11 · Workspace document management
+
+**Date** 2026-12-06
+
+**Status** Implemented and verified
+
+### Implemented
+
+- Added private PDF, DOCX, TXT, and Markdown storage with version history, file-name search, workspace and project collections, and explicit grants for restricted documents.
+- Added authenticated uploads and downloads, a 10 MiB file limit, format validation, server-generated object keys, and integrity verification. PostgreSQL RLS and API authorization enforce workspace, project, and document boundaries.
+- Added durable Celery extraction and purge jobs. Text records retain their version and page, paragraph, or line reference. Uploads, ready versions, permission changes, and deletions append metadata events for future RAG synchronization.
+- Added a responsive Documents library with upload progress, filters, a version history panel, inert text previews, download controls, and restricted sharing. Project overviews link to their own document collection.
+
+### Verification
+
+- Upgraded, downgraded, and upgraded revision `0011_documents` on disposable PostgreSQL. `alembic check` found no schema drift. The local development database was upgraded to `0011_documents`.
+- `pytest -q -ra` passed 58 tests with Redis and disposable PostgreSQL. The optional paid planner-provider smoke test was skipped. New tests cover invalid files, project and tenant isolation, restricted grants, extraction failure, interrupted uploads, purge, and an S3 client stub.
+- All 14 Playwright scenarios passed. The document journey used a real Celery worker and scheduler with Redis, PostgreSQL, and private local storage. It exercised the mobile layout, upload, background extraction, safe text preview, new version, download, filtering, and deletion.
+- Ruff, dependency checks, ESLint, TypeScript, Prettier, and the Next.js production build passed.
+
+### Limits and remaining work
+
+- Previews use extractable text and omit OCR. File-name search is available. Full-text retrieval and embedding ingestion remain future work.
+- The S3 adapter was verified with an SDK stub. No live S3 bucket was configured for verification. [Storage setup, limits, and operational procedures](WORKSPACE_DOCUMENTS.md)
+
+## Phase 12 · AI meeting intelligence
+
+**Date** 2026-12-06
+
+**Status** Implemented and verified with synthetic providers
+
+### Implemented
+
+- Added private meetings and participant access, recording and processing attestation, raw transcript uploads, and bounded worker-only audio storage. Migration `0012_meetings` adds the meeting pipeline and forced row-level security.
+- Added a Whisper adapter with timestamped segments and a leased Celery workflow for transcription and OpenAI or Gemini structured analysis. Validated transcript excerpts accompany findings, and explicit decisions appear separately from inferred interpretations.
+- Added a Meetings UI with source uploads, progress, transcript viewer, summaries, and action review. Organizers explicitly share reviewed task text through the Approval Center. Independent approval executes through the existing task creation policy, with idempotent submission and task execution.
+
+### Verification
+
+- Ran Alembic upgrade, downgrade to `0011_documents`, re-upgrade, and schema drift check on disposable PostgreSQL. Applied the additive migration to local development and verified its four API paths and database health.
+- `pytest -q -ra` passed 63 tests with disposable PostgreSQL and Redis. The optional paid planner-provider smoke test was skipped. New coverage verifies consent, cross-tenant and participant access, restricted worker processing, transcription failure and audio cleanup, Whisper multipart parameters, structured evidence validation, and repeated submission and approval producing a single task.
+- All 15 Playwright scenarios passed, including an end-to-end mobile meeting review with a real Celery worker and scheduler and synthetic AI output. Ruff, dependency checks, ESLint, TypeScript, Prettier, and the Next.js production build passed.
+
+### Operational limits
+
+- Live provider calls were outside test verification. Deployments opt in with `MEETING_AI_ENABLED=true` and configure analysis and, if needed, transcription. Recordings use expected audio containers up to 10 MiB. Project-linked meetings support task submission. [Meeting setup, consent, and verification](MEETING_INTELLIGENCE.md)
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

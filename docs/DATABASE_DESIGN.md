@@ -85,3 +85,15 @@ The existing workspace write lock serializes mutations. Messages use a unique pe
 Forced row-level security checks workspace membership, project visibility, private channel membership, and the DM pair. Child rows inherit channel access. Notification rows are visible only to their recipient. DM read receipts are visible to the peer. The application binds write access to the active channel and author, recipient, or roster-management permissions as appropriate. Application runtime roles must lack table ownership and `BYPASSRLS`.
 
 `chat_events` is an append-only stream for the API role, with a UUID, workspace, channel, actor, event kind, optional message ID and timestamp. Event rows commit in the same transaction as the change and contain no message bodies. [Collaboration permissions and delivery](TEAM_COLLABORATION.md)
+
+## Phase 11 workspace documents
+
+Revision `0011_documents` creates `documents`, `document_versions`, `document_grants`, `document_jobs`, `document_text` and `document_events`. Tenant-qualified keys bind projects, versions, grants, text, and jobs to their parent. Version numbers are unique per document. Each version retains its safe display filename, integrity hash, size, status, and creation metadata. Extracted text records reference their exact version and source page, paragraph, or line.
+
+Forced row-level security uses current workspace membership, project visibility, and restricted document grants. The worker leases a document row with `FOR UPDATE SKIP LOCKED`. An upload reservation survives API interruptions. A deletion tombstone hides the document immediately and purge jobs remove bytes and text by version. Metadata events append transactionally for future retrieval consumers. [Worker permissions and file lifecycle](WORKSPACE_DOCUMENTS.md)
+
+## Phase 12 meeting intelligence
+
+Revision `0012_meetings` creates `meetings`, `meeting_participants`, `meeting_recordings`, `meeting_transcripts`, `meeting_summaries`, `meeting_decisions`, `meeting_actions`, and `meeting_jobs`. Tenant-qualified references bind each child to its meeting and link a submitted action to one approval. Job consent data records the authorizing actor, time, and recording consent. Recordings are transient private data. Transcript segments retain text and optional start and end timestamps.
+
+The worker claims jobs with row locks, fences writes with a lease ID, and persists a report and its decision and action rows atomically. API-facing row policies check current workspace membership, project visibility, and meeting membership. Scoped worker policies control recording and transcript access. Workspace audit events record creation, source authorization, and action submission without copying meeting contents. [Schema and worker operations](MEETING_INTELLIGENCE.md)

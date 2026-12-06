@@ -27,7 +27,7 @@ export class ApiConnectionError extends Error {
 
 type ApiOptions = RequestInit & { timeoutMs?: number };
 
-function errorFields(payload: unknown) {
+export function errorFields(payload: unknown) {
   if (typeof payload !== "object" || payload === null || !("error" in payload)) return {};
   const error = payload.error;
   if (typeof error !== "object" || error === null) return {};
@@ -47,7 +47,7 @@ export async function apiResponse(
   const signal = options.signal ? AbortSignal.any([options.signal, timeout]) : timeout;
   let response: Response;
   try {
-    response = await fetch(`${apiBaseUrl}${path}`, {
+    response = await fetch(apiUrl(path), {
       cache: "no-store",
       ...options,
       headers,
@@ -85,8 +85,12 @@ export async function apiRequest<T>(
   return decode(payload);
 }
 
+export function apiUrl(path: `/${string}`) {
+  return `${apiBaseUrl}${path}`;
+}
+
 export function websocketUrl(path: `/${string}`) {
-  const url = new URL(`${apiBaseUrl}${path}`, window.location.origin);
+  const url = new URL(apiUrl(path), window.location.origin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   return url.href;
 }

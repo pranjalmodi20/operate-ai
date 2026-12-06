@@ -1,4 +1,4 @@
-import { ApiConnectionError, ApiError, apiRequest } from "@/lib/api";
+import { ApiConnectionError, ApiError, apiRequest, apiUrl, errorFields } from "@/lib/api";
 
 export type Profile = {
   id: string;
@@ -68,6 +68,38 @@ export async function cookieMutation<T>(
     credentials: "include",
     headers,
     body: data ? JSON.stringify(data) : undefined,
+  });
+}
+
+export function fileMutation<T>(
+  path: `/${string}`,
+  file: File,
+  progress: (percent: number) => void,
+) {
+  return authorized(async () => {
+    const csrf = await requestCsrfToken();
+    return new Promise<T>((resolve, reject) => {
+      const xhr = new XMLHttpRequest();
+      xhr.open("POST", apiUrl(path));
+      xhr.withCredentials = true;
+      xhr.timeout = 45_000;
+      xhr.responseType = "json";
+      xhr.setRequestHeader("X-CSRF-Token", csrf);
+      xhr.setRequestHeader("Content-Type", "application/octet-stream");
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) progress(Math.round((100 * event.loaded) / event.total));
+      };
+      xhr.onload = () => {
+        if (xhr.status >= 200 && xhr.status < 300 && xhr.response) resolve(xhr.response as T);
+        else {
+          const { code, detail } = errorFields(xhr.response);
+          reject(new ApiError(xhr.status, code, null, detail));
+        }
+      };
+      xhr.onerror = () => reject(new ApiConnectionError(false, undefined));
+      xhr.ontimeout = () => reject(new ApiConnectionError(true, undefined));
+      xhr.send(file);
+    });
   });
 }
 

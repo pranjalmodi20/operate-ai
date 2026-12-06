@@ -8,6 +8,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import quote
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
+from pydantic import BaseModel
+
 from app.ai.planning_schema import Generation
 from app.core.config import Settings
 
@@ -107,8 +109,8 @@ def post(url: str, headers: dict, payload: dict, timeout: float) -> dict:
     raise ProviderError("planner_invalid_output")
 
 
-def structured_schema() -> dict:
-    root = Generation.model_json_schema()
+def structured_schema(model: type[BaseModel] = Generation) -> dict:
+    root = model.model_json_schema()
     definitions = root["$defs"]
     supported = {"type", "properties", "required", "additionalProperties", "enum", "items", "anyOf"}
 
@@ -145,6 +147,9 @@ def tokens(data: dict, input_key: str, output_key: str, extra_key: str | None = 
 class OpenAI:
     model: str
     key: str = field(repr=False)
+    instructions: str = INSTRUCTIONS
+    schema_model: type[BaseModel] = Generation
+    schema_name: str = "project_plan"
 
     def generate(self, context: str, *, timeout: float, max_tokens: int) -> Reply:
         data = post(
@@ -152,16 +157,16 @@ class OpenAI:
             {"Authorization": "Bearer " + self.key},
             {
                 "model": self.model,
-                "instructions": INSTRUCTIONS,
+                "instructions": self.instructions,
                 "input": context,
                 "max_output_tokens": max_tokens,
                 "store": False,
                 "text": {
                     "format": {
                         "type": "json_schema",
-                        "name": "project_plan",
+                        "name": self.schema_name,
                         "strict": True,
-                        "schema": structured_schema(),
+                        "schema": structured_schema(self.schema_model),
                     }
                 },
             },
@@ -187,6 +192,9 @@ class OpenAI:
 class Gemini:
     model: str
     key: str = field(repr=False)
+    instructions: str = INSTRUCTIONS
+    schema_model: type[BaseModel] = Generation
+    schema_name: str = "project_plan"
 
     def generate(self, context: str, *, timeout: float, max_tokens: int) -> Reply:
         url = "https://generativelanguage.googleapis.com/v1beta/models/" + quote(
@@ -196,12 +204,12 @@ class Gemini:
             url + ":generateContent",
             {"x-goog-api-key": self.key},
             {
-                "systemInstruction": {"parts": [{"text": INSTRUCTIONS}]},
+                "systemInstruction": {"parts": [{"text": self.instructions}]},
                 "contents": [{"role": "user", "parts": [{"text": context}]}],
                 "generationConfig": {
                     "maxOutputTokens": max_tokens,
                     "responseMimeType": "application/json",
-                    "responseJsonSchema": structured_schema(),
+                    "responseJsonSchema": structured_schema(self.schema_model),
                 },
             },
             timeout,
@@ -224,7 +232,13 @@ class Gemini:
         raise ProviderError("planner_invalid_output", usage=usage)
 
 
-def configured_provider(settings: Settings) -> Provider:
+def configured_provider(
+    settings: Settings,
+    *,
+    instructions=INSTRUCTIONS,
+    schema_model=Generation,
+    schema_name="project_plan",
+) -> Provider:
     key = settings.openai_api_key if settings.ai_provider == "openai" else settings.gemini_api_key
     if (
         not settings.ai_provider
@@ -234,7 +248,7 @@ def configured_provider(settings: Settings) -> Provider:
     ):
         raise ProviderError("planner_provider_configuration")
     cls = OpenAI if settings.ai_provider == "openai" else Gemini
-    return cls(settings.ai_model, key.get_secret_value())
+    return cls(settings.ai_model, key.get_secret_value(), instructions, schema_model, schema_name)
 
 
 @dataclass(frozen=True)

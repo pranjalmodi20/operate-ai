@@ -87,8 +87,8 @@ test("workspace shell supports keyboard search, notifications, switching, and mo
   await expect(search).toBeHidden();
   await expect(page.getByRole("button", { name: "Open global search" })).toBeFocused();
 
-  await navigation.getByRole("link", { name: "Documents", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Documents" })).toBeVisible();
+  await navigation.getByRole("link", { name: "Reports", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Reports" })).toBeVisible();
   await expect(page.getByText("Coming soon")).toBeVisible();
   await page.getByRole("button", { name: "Notifications" }).click();
   await expect(page.getByText("No pending invitations")).toBeVisible();

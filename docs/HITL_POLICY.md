@@ -43,3 +43,7 @@ A savepoint encloses the business changes. A handler failure or stale resource r
 Revisions, decisions, and audit entries are append-only for the runtime database role. The audit includes submission, revision, decisions, cancellation, expiry, and execution outcome. Logs retain safe event metadata. They do not contain raw payloads, reasoning, or credentials.
 
 See the [API contracts](API_CONTRACTS.md#approval-infrastructure) for the review endpoints and fields.
+
+## Meeting action items
+
+Meeting analysis produces private suggestions. The organizer must review and explicitly share task text to create a standard `task_create` approval in the linked project. Private transcript evidence stays in Meetings. The independent reviewer and execution constraints for that action still apply. Submission is idempotent per meeting action. Suggested owners and dates are not carried into the submitted payload. [Meeting action review](MEETING_INTELLIGENCE.md)

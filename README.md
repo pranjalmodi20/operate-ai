@@ -74,6 +74,14 @@ Choose **Messages** in a workspace to open channels, project conversations, and 
 
 Start Redis with `docker compose up -d --wait redis` and apply `alembic upgrade head`. For a same-origin deployment, proxy `/ws/v1` to FastAPI with WebSocket upgrade support as well as `/api/v1`. [Messaging and permissions](docs/TEAM_COLLABORATION.md)
 
+## Workspace documents
+
+Open **Documents** or follow **Project documents** from a project's overview. Apply `alembic upgrade head` and run Redis, Celery Worker, and Celery Beat for text previews and cleanup. Local development uses private disk storage by default. Production uses a private S3-compatible bucket. [Document setup, limits, and permissions](docs/WORKSPACE_DOCUMENTS.md)
+
+## AI meeting intelligence
+
+Open **Meetings** to create a private meeting and upload an authorized transcript or recording. Apply `alembic upgrade head`, enable `MEETING_AI_ENABLED`, and configure the existing Celery services and AI providers. Reviewed task suggestions use the Approval Center. [Meeting setup and recording consent](docs/MEETING_INTELLIGENCE.md)
+
 ## Projects
 
 Open a workspace and choose **Projects**. Workspace Owners and Managers can create projects. The project dashboard shows its actual milestones, team, and recent activity. Use **Members** to assign Editors or Viewers, **Milestones** to track deliverables, and **Settings** to update the project, transfer ownership, archive, or restore it. Workspace Owners can manage all projects. Other workspace members only see projects they have joined.
