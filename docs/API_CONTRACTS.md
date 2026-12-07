@@ -272,3 +272,31 @@ Paths are relative to `/api/v1/workspaces/{workspace_id}/agents`.
 | `GET /runs/{id}` | Return status, tool summaries, authorized evidence, approval state and execution receipt. Retired knowledge excerpts are withdrawn. |
 
 Planning accepts `plan_brief` or `revision` with a draft ID, version and typed plan. Planning publication and risk proposals use the explicit `request_approval` flag. A meeting proposal requires `meeting_action` with the action ID, reviewed title and description, and affirmative sharing consent. The Approval Center continues to use its existing decision endpoints. For deferred approvals, the initial execution receipt is `not_started` until the linked workflow resumes. [Agent API lifecycle](AGENT_ORCHESTRATION.md)
+
+## Proactive monitoring and reporting
+
+All routes below use `/api/v1/workspaces/{workspace_id}`. They require authentication and current tenant and project access. Mutations require CSRF protection. List endpoints accept `page` from 1 to 1000 and return up to 25 items with `has_more`.
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /projects/{project_id}/monitoring/preferences` | Returns preferences, time zone, next scheduled runs and caller capabilities. |
+| `PATCH /projects/{project_id}/monitoring/preferences` | Project or workspace Owner replaces the options. Accepts `enabled`, `events`, `daily`, `weekly`, `ai_summaries`, `auto_propose`, `hour` 0–23, `weekday` 0 for Monday through 6, `audience` `none\|project_managers\|project_members`, `minimum_severity` `info\|warning\|high`, and `cooldown_hours` 1–168. |
+| `GET /projects/{project_id}/monitoring/insights` | Returns evidence, resources, severity, timestamps, status, recommendation and any approval link. Accepts optional `severity` and `insight_id`. |
+| `GET /projects/{project_id}/monitoring/history` | Returns captured health and progress snapshots. |
+| `GET /monitoring/reports` | Lists authorized briefs and reports, filterable by `kind=daily\|weekly`, `project_id`, or `report_id`. |
+| `GET /monitoring/notifications` | Lists notices for the caller’s current audience eligibility and includes total `unread`. |
+| `POST /monitoring/notifications/{notice_id}/read` | Idempotently records the caller's read receipt and returns 204. |
+| `GET /projects/{project_id}/monitoring/operations` | Returns job-state counts, retry errors, and provider-attempt records. Requires project owner access or a workspace Manager with edit access. |
+
+[Operational behavior and timing](PROACTIVE_MONITORING.md)
+
+## Task delay predictions
+
+All routes require project read access and use `/api/v1/workspaces/{workspace_id}/projects/{project_id}/intelligence`.
+
+| Method and path | Behavior |
+| --- | --- |
+| `GET /predictions?page=1` | Lists up to 25 eligible tasks, with rule-flagged tasks first, and returns `has_more`, the current prediction timestamp, source, model version, and calendar-day horizon. |
+| `GET /tasks/{task_id}/prediction` | Returns the task’s prediction or an unavailable result for a visible task outside the scoring window. Foreign or missing task IDs return 404. |
+
+Each result includes `task_id`, `title`, `source` (`model`, `rules`, or `unavailable`), `model_version`, `prediction_timestamp`, `deadline_at`, `delay_probability`, `rule_flag`, and `explanations`. With rule fallback, the model version and probability are null. Responses are read-only and never change work assignments or dates. [Prediction horizon and evidence](TASK_DELAY_PREDICTION.md)

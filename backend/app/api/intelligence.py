@@ -2,13 +2,15 @@ from datetime import date
 from typing import Annotated, Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Query
-from pydantic import BaseModel
+from fastapi import APIRouter, Query, Request
+from pydantic import BaseModel, Field
 
 from app.api.auth import Database
 from app.api.projects import ReadProject, WireTime
-from app.domain import dependency_graph, intelligence, organizations
+from app.domain import dependency_graph, intelligence, organizations, predictions, tasks
 from app.domain.identity import IdentityError
+from app.ml import artifacts
+from app.persistence.identity import utcnow
 
 router = APIRouter(
     prefix="/api/v1/workspaces/{workspace_id}/projects/{project_id}/intelligence",
@@ -122,3 +124,105 @@ def impact(
         raise IdentityError(
             409, "intelligence_invalid_graph", "The task dependencies are inconsistent."
         ) from None
+
+
+class FeatureExplanation(BaseModel):
+    feature: str
+    label: str
+    value: int | float
+    reference_value: int | float
+    probability_difference: Annotated[float, Field(ge=-1, le=1)]
+
+
+class TaskPrediction(BaseModel):
+    task_id: UUID
+    title: str
+    source: Literal["model", "rules", "unavailable"]
+    model_version: str | None
+    prediction_timestamp: WireTime
+    deadline_at: WireTime | None
+    delay_probability: Annotated[float, Field(ge=0, le=1)] | None
+    rule_flag: bool | None
+    explanations: list[FeatureExplanation]
+
+
+class PredictionPage(BaseModel):
+    source: Literal["model", "rules"]
+    model_version: str | None
+    prediction_timestamp: WireTime
+    horizon_days: int
+    items: list[TaskPrediction]
+    has_more: bool
+
+
+def prediction_inputs(db, scope, request):
+    project = lock_for_read(db, scope)
+    now = utcnow()
+    directory = request.app.state.settings.prediction_model_directory
+    model = artifacts.load_model(directory, project.organization_id, predictions.FEATURE_VERSION)
+    try:
+        observations = [] if project.archived_at else predictions.observe(db, project, now)
+    except dependency_graph.InvalidGraph:
+        raise IdentityError(
+            409, "intelligence_invalid_graph", "The task dependencies are inconsistent."
+        ) from None
+    timestamp = utcnow()
+    observations = [item for item in observations if item.deadline_at > timestamp]
+    return observations, timestamp, model, model.version() if model else None
+
+
+def prediction_view(item, now, model, version):
+    probability = artifacts.probability(model, item.features) if model else None
+    return {
+        "task_id": item.task_id,
+        "title": item.title,
+        "source": "model" if model else "rules",
+        "model_version": version,
+        "prediction_timestamp": now,
+        "deadline_at": item.deadline_at,
+        "delay_probability": probability,
+        "rule_flag": item.rule_flag,
+        "explanations": artifacts.explanations(model, item.features, probability) if model else [],
+    }
+
+
+@router.get("/predictions", response_model=PredictionPage)
+def prediction_page(
+    db: Database,
+    scope: ReadProject,
+    request: Request,
+    page: Annotated[int, Query(ge=1, le=1000)] = 1,
+):
+    observations, now, model, version = prediction_inputs(db, scope, request)
+    observations.sort(key=lambda item: (not item.rule_flag, item.deadline_at, item.task_id))
+    last = page * 25
+    return {
+        "source": "model" if model else "rules",
+        "model_version": version,
+        "prediction_timestamp": now,
+        "horizon_days": predictions.HORIZON_DAYS,
+        "items": [
+            prediction_view(item, now, model, version) for item in observations[last - 25 : last]
+        ],
+        "has_more": len(observations) > last,
+    }
+
+
+@router.get("/tasks/{task_id}/prediction", response_model=TaskPrediction)
+def task_prediction(task_id: UUID, db: Database, scope: ReadProject, request: Request):
+    task = tasks.get(db, scope.project, task_id)
+    observations, now, model, version = prediction_inputs(db, scope, request)
+    for item in observations:
+        if item.task_id == task_id:
+            return prediction_view(item, now, model, version)
+    return {
+        "task_id": task_id,
+        "title": task.title,
+        "source": "unavailable",
+        "model_version": None,
+        "prediction_timestamp": now,
+        "deadline_at": None,
+        "delay_probability": None,
+        "rule_flag": None,
+        "explanations": [],
+    }

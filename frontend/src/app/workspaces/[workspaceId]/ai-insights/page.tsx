@@ -5,13 +5,14 @@ import { Insights } from "@/components/intelligence/insights";
 export default async function InsightsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ project?: string | string[] }>;
+  searchParams: Promise<{ project?: string | string[]; insight?: string | string[] }>;
 }) {
-  const { project } = await searchParams;
+  const { project, insight } = await searchParams;
   return (
     <Insights
-      key={String(project ?? "")}
+      key={String(project ?? "") + String(insight ?? "")}
       initialProject={typeof project === "string" ? project : undefined}
+      initialInsight={typeof insight === "string" ? insight : undefined}
     />
   );
 }

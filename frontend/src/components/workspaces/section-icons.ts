@@ -1,5 +1,6 @@
 import {
   Activity,
+  Bell,
   CalendarDays,
   ChartNoAxesColumnIncreasing,
   ClipboardCheck,
@@ -31,5 +32,6 @@ export const sectionIcons = {
   "approval-center": ClipboardCheck,
   "agent-activity": Activity,
   reports: ChartNoAxesColumnIncreasing,
+  notifications: Bell,
   settings: Settings,
 } satisfies Record<SectionSlug, typeof LayoutGrid>;

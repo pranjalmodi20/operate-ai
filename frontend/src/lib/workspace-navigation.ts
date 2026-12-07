@@ -75,8 +75,15 @@ export const workspaceSections = [
     slug: "reports",
     label: "Reports",
     group: "Manage",
-    available: false,
-    description: "Workspace reports will appear here once reporting is available.",
+    available: true,
+    description: "",
+  },
+  {
+    slug: "notifications",
+    label: "Notification center",
+    group: "Manage",
+    available: true,
+    description: "",
   },
   { slug: "settings", label: "Settings", group: "Manage", available: true, description: "" },
 ] as const;

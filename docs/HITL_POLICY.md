@@ -53,3 +53,11 @@ Meeting analysis produces private suggestions. The organizer must review and exp
 Agent-originated proposals persist an approval request and then interrupt the checkpointed workflow. The Approval Center authenticates reviewers, verifies the active revision digest, and records the decision. An approval for a deferred request makes the existing workflow eligible to resume on the worker. Pending and changes-requested approvals remain paused. Clients have no resume route.
 
 The resumed node reloads the approval and its recorded reviewer and requires the current tenant and project scope. It applies the ordinary policy, digest, staleness, and execution receipt checks. Approval is authoritative for the reviewed revision, including revisions modified in the Approval Center. Rejection, cancellation, and expiry stop the workflow without applying the proposal. The centralized receipt prevents repeated execution on a worker replay. [Agent orchestration](AGENT_ORCHESTRATION.md)
+
+## Automated monitoring recommendations
+
+Authorized scheduled and event-driven analysis, deterministic reports, and configured internal notices operate as read-only monitoring. Opt-in blocked-task follow-ups submit one typed `task_create` proposal per finding using a currently authorized human delegation, with live project evidence. The monitor never acts as reviewer. Independent review and the normal execution checks govern task creation. Timing changes, reassignment, priorities, dependency edits, rescheduling, and deletion remain subject to their existing approval policies. [Monitoring behavior](PROACTIVE_MONITORING.md#ai-and-approval-boundaries)
+
+## Task delay predictions
+
+Delay estimates and their supporting factors are read-only decision support. The service does not reassign people, move deadlines, or apply scheduling changes. Any sensitive corrective action proposed from a prediction follows the same typed approval and independent human review requirements. [Model use and limitations](TASK_DELAY_PREDICTION.md)

@@ -5,7 +5,9 @@ import Link from "next/link";
 import { type FormEvent, useCallback, useState } from "react";
 
 import { Feedback, Field } from "@/components/auth/fields";
+import { ProjectMonitoring } from "@/components/monitoring/project-monitoring";
 import { DependencyCanvas } from "@/components/intelligence/dependency-canvas";
+import { TaskPredictions } from "@/components/intelligence/task-predictions";
 import { selectClass } from "@/components/projects/project-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -512,7 +514,13 @@ function ProjectReport({ workspace, project }: { workspace: string; project: str
   );
 }
 
-export function Insights({ initialProject }: { initialProject?: string }) {
+export function Insights({
+  initialProject,
+  initialInsight,
+}: {
+  initialProject?: string;
+  initialInsight?: string;
+}) {
   const { workspace } = useWorkspace();
   const [selected, select] = useState(initialProject ?? "");
   const [query, setQuery] = useState("");
@@ -548,7 +556,15 @@ export function Insights({ initialProject }: { initialProject?: string }) {
         />
       </Card>
       {selected ? (
-        <ProjectReport key={selected} workspace={workspace.id} project={selected} />
+        <div className="grid min-w-0 gap-5" key={selected}>
+          <ProjectMonitoring
+            workspace={workspace.id}
+            project={selected}
+            insight={initialProject === selected ? initialInsight : undefined}
+          />
+          <TaskPredictions workspace={workspace.id} project={selected} />
+          <ProjectReport workspace={workspace.id} project={selected} />
+        </div>
       ) : (
         <Card>
           <EmptyState

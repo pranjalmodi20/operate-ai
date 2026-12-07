@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     document_s3_endpoint: str | None = None
     document_s3_region: str = "us-east-1"
     intelligence_database_url: SecretStr | None = None
+    prediction_model_directory: str | None = None
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     frontend_origin: str = "http://127.0.0.1:3000"

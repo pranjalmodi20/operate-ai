@@ -4,7 +4,7 @@ from sqlalchemy.pool import NullPool
 
 from alembic import context
 from app.core.config import Settings
-from app.persistence.agents import Base
+from app.persistence.predictions import Base
 from app.persistence.rag import Vector
 
 ischema_names["vector"] = Vector

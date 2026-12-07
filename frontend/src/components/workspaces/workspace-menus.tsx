@@ -2,6 +2,7 @@
 
 import { Bell, Check, ChevronsUpDown, Inbox, Layers, LogOut, Settings2 } from "lucide-react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { useCallback, useState } from "react";
 
 import { leaveSession, useAuth } from "@/components/auth/auth-state";
@@ -23,6 +24,7 @@ import { workspacePath } from "@/lib/workspace-navigation";
 import { roleName, type Workspace, workspaces } from "@/lib/workspaces";
 import { authApi } from "@/lib/auth";
 import { chat, chatError, chatPath } from "@/lib/chat";
+import { monitoring } from "@/lib/monitoring";
 
 export function WorkspaceSwitcher({
   workspace,
@@ -198,7 +200,16 @@ export function NotificationMenu({ workspace }: { workspace?: string }) {
     }, [workspace, revision]),
     chatError,
   );
+  const pathname = usePathname();
+  const projectNotices = useLoad(
+    useCallback(() => {
+      void pathname;
+      void open;
+      return workspace ? monitoring.inbox(workspace) : Promise.resolve(null);
+    }, [workspace, open, pathname]),
+  );
   const unread = messages.data?.some((message) => !message.read_at);
+  const projectUnread = projectNotices.data?.unread ?? 0;
   const descriptions = {
     mention: "mentioned you",
     reply: "replied to your message",
@@ -209,9 +220,9 @@ export function NotificationMenu({ workspace }: { workspace?: string }) {
       <DropdownTrigger asChild>
         <Button variant="ghost" size="icon" aria-label="Notifications" className="relative">
           <Bell aria-hidden="true" />
-          {unread && (
+          {(unread || projectUnread > 0) && (
             <span
-              aria-label="Unread message notifications"
+              aria-label={unread ? "Unread message notifications" : "Unread project notifications"}
               className="absolute top-1.5 right-1.5 size-2 rounded-full bg-primary ring-2 ring-background"
             />
           )}
@@ -220,6 +231,14 @@ export function NotificationMenu({ workspace }: { workspace?: string }) {
       <DropdownContent align="end" className="w-72 max-w-[calc(100vw-1.25rem)]">
         <DropdownLabel className="px-3 py-2 text-sm font-semibold">Notifications</DropdownLabel>
         <DropdownSeparator />
+        {workspace && (
+          <DropdownItem asChild>
+            <Link href={workspacePath(workspace, "notifications")}>
+              <Bell aria-hidden="true" />
+              Notification center{projectUnread > 0 ? ` · ${projectUnread} unread` : ""}
+            </Link>
+          </DropdownItem>
+        )}
         {open && (
           <>
             {workspace && (

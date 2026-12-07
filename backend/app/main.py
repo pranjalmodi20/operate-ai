@@ -28,6 +28,7 @@ from app.api.errors import (
 from app.api.health import router
 from app.api.intelligence import router as intelligence_router
 from app.api.meetings import router as meeting_router
+from app.api.monitoring import router as monitoring_router
 from app.api.organizations import router as organization_router
 from app.api.planning import router as planning_router
 from app.api.projects import router as project_router
@@ -79,6 +80,8 @@ def create_app(
     application.include_router(approval_router)
     application.include_router(planning_router)
     application.include_router(intelligence_router)
+    application.include_router(monitoring_router)
+
     application.include_router(chat_router)
     application.include_router(document_router)
     application.include_router(meeting_router)

@@ -387,6 +387,55 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 
 - Production requires a dedicated queue and checkpoint login. Test model responses were synthetic. [Agent setup, limits, and recovery](AGENT_ORCHESTRATION.md)
 
+## Phase 15 · Proactive monitoring and automated reporting
+
+**Date** 2026-12-07
+
+**Status** Implemented and verified
+
+### Implemented
+
+- Added project monitoring preferences, transactional event admission, a leased Celery queue, and daily and weekly scheduling. Existing projects opt in through **AI Insights → Monitoring settings**.
+- Added evidence-backed risk alerts, project health history, daily briefs, weekly reports, and an in-app notification center with current project audience checks and per-user read state. Alerts share a configurable per-finding cooldown.
+- Reports use verified task, dependency, milestone, approval, and workload calculations. Optional AI prioritization selects grounded findings and recommendations. Configured blocked-task follow-ups submit typed approval requests for independent review.
+- Added job error and retry-exhaustion visibility and per-attempt model usage and estimated cost. Revision `0015_monitoring` adds the durable records, triggers, and row-level access policies.
+
+### Verification
+
+- Verified Alembic upgrade, downgrade to `0014_agents`, re-upgrade, and schema drift on disposable PostgreSQL. Applied the additive migration locally and verified database health and seven monitoring API paths.
+- Ran `pytest -q -ra --tb=short` with isolated PostgreSQL and Redis. 76 tests passed and the optional paid provider smoke test was skipped. The three Phase 15 tests also passed after tightening the worker grants and revalidating proposal evidence at submission.
+- All 18 Playwright scenarios passed in isolated groups. The new mobile journey saved monitoring preferences, received a verified risk alert through a real Celery worker and scheduler, inspected health history, and marked an in-app notification as read.
+- Ruff lint and formatting, Python dependency checks, ESLint, Prettier, TypeScript, and the Next.js production build with Webpack passed. The default Turbopack build could not bind its local CSS worker port in this environment.
+
+### Operational limits
+
+- Live model calls were outside verification. Existing projects require opt-in, and production requires the scoped database grants and running Celery Worker and Beat. The scheduler catches up to the latest missed slot. Review retention and worker throughput before production rollout. [Setup, limits, and recovery](PROACTIVE_MONITORING.md)
+
+## Phase 16 · Machine learning-based task delay prediction
+
+**Date** 2026-12-07
+
+**Status** Implemented and verified
+
+### Implemented
+
+- Added daily Celery collection of tenant-scoped task features with revision `0016_predictions`. Historical features and original deadline instants stay fixed. Deferred task transition records supply later outcome labels.
+- Added offline scikit-learn training with data validation, chronological splits, label availability purging, Logistic Regression, Random Forest, Gradient Boosting, hyperparameter selection, sigmoid calibration, and held-out comparisons with rule-based risk.
+- Added private, versioned JSON model artifacts and deployment gates. The read-only prediction endpoints and AI Insights display probabilities and feature explanations only for a qualified workspace model. Rule-based signals remain the default.
+- Added validation of model files, tenant scope, future and late outcomes, and missing-model fallback. Prediction results grant no authority to change assignments or deadlines.
+
+### Verification
+
+- Verified migration upgrade, rollback to `0015_monitoring`, re-upgrade, and no Alembic schema drift on disposable PostgreSQL. Applied `0016_predictions` locally and confirmed database health and both prediction API paths.
+- `pytest -q -ra --tb=short` passed 80 tests with disposable PostgreSQL and Redis. The optional paid planner provider test was skipped. The Phase 16 tests cover chronology, label maturity, model loading, isolation, prediction validation, and fallback.
+- The snapshot task persisted history through real Redis and Celery. The restricted training CLI returned `insufficient_history` and wrote no artifact when run against a workspace without data.
+- All 19 Playwright scenarios passed across isolated databases. The new mobile test verified that the live dashboard shows a real dependency-based risk flag and no model probability when there is no qualified model.
+- Ruff lint and formatting, Python dependency checks, ESLint, Prettier, TypeScript, and the Webpack production build passed.
+
+### Remaining work
+
+- The local development database had zero snapshots and zero mature labels immediately after migration. No real-world predictive accuracy was established. Let authorized history accumulate and evaluate it against the documented deployment gates before approving a model. Pipeline test data was synthetic and is ineligible for deployment. [History, evaluation, and rollout](TASK_DELAY_PREDICTION.md)
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

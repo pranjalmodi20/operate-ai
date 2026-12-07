@@ -1,4 +1,5 @@
 from functools import lru_cache
+from time import monotonic
 
 from celery import Celery
 from sqlalchemy.exc import OperationalError
@@ -6,7 +7,8 @@ from sqlalchemy.exc import OperationalError
 from app.core.config import Settings
 from app.persistence.database import create_database_engine
 from app.persistence.document_storage import get_store
-from app.workers import agents, documents, meetings, rag
+from app.persistence.identity import utcnow
+from app.workers import agents, documents, meetings, monitoring, predictions, rag
 from app.workers.outbox import drain
 
 settings = Settings()
@@ -38,6 +40,16 @@ app.conf.update(
         "index-workspace-sources": {
             "task": "operate_ai.index_workspace_source",
             "schedule": 3.0,
+            "options": {"expires": 30},
+        },
+        "capture-task-prediction-history": {
+            "task": "operate_ai.capture_prediction_history",
+            "schedule": 60.0,
+            "options": {"expires": 55},
+        },
+        "run-project-monitoring": {
+            "task": "operate_ai.monitor_projects",
+            "schedule": 10.0,
             "options": {"expires": 30},
         },
         "drain-project-intelligence-outbox": {
@@ -140,3 +152,40 @@ def advance_agent():
     if settings.app_env == "production" and settings.agent_control_database_url is None:
         return False
     return agents.process_one(agent_business_engine(), agent_control_engine(), settings)
+
+
+@app.task(
+    name="operate_ai.monitor_projects",
+    soft_time_limit=65,
+    time_limit=80,
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    max_retries=3,
+)
+def monitor_projects():
+    worker = engine()
+    deadline = monotonic() + 45
+    scheduled = monitoring.schedule(worker, utcnow())
+    for _ in range(10):
+        if monotonic() >= deadline or not monitoring.process_one(
+            worker, agent_business_engine(), settings
+        ):
+            break
+    return scheduled
+
+
+@app.task(
+    name="operate_ai.capture_prediction_history",
+    soft_time_limit=45,
+    time_limit=55,
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    max_retries=3,
+)
+def capture_prediction_history():
+    worker = engine()
+    deadline = monotonic() + 35
+    captured = 0
+    while captured < 100 and monotonic() < deadline and predictions.collect_one(worker):
+        captured += 1
+    return captured

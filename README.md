@@ -114,6 +114,14 @@ Choose **Projects → Plan with AI** in a workspace. Configure the provider and 
 
 Open **AI Insights** from a workspace or **Project insights** from a project. Use the graph to inspect prerequisites and simulate a delay. Health reports come from committed tasks, milestones, and team availability. The local background worker requires Redis and Celery. [Scheduling assumptions and worker setup](docs/PROJECT_INTELLIGENCE.md)
 
+## Proactive monitoring and reports
+
+In **AI Insights**, choose a project and open **Monitoring settings**. Enable analysis and scheduled reporting, then configure the in-app alert audience. Daily and weekly summaries appear under **Reports**. Risk alerts and report notifications appear in the **Notification center**. Apply the latest migration and restart Celery Worker and Beat to load the new schedule. [Monitoring setup, permissions, and recovery](docs/PROACTIVE_MONITORING.md)
+
+## Task delay prediction
+
+**AI Insights** shows rule-based deadline risk by default. Daily Celery capture collects private, point-in-time task features for each project. Install the optional training dependencies on a trusted offline host to train and evaluate a per-workspace model. Serving starts only after an eligible artifact is deployed. [History, evaluation, and rollout](docs/TASK_DELAY_PREDICTION.md)
+
 ## Development checks
 
 From `backend/` with the virtual environment activated, run the backend tests and checks.

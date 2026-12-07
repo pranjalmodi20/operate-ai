@@ -15,7 +15,7 @@ Use PostgreSQL, pgvector, SQLAlchemy, and Alembic. This is the target schema for
 | Files | `files`, `source_revisions`, `document_chunks`, `chunk_embeddings` | Files use opaque private object keys and verified metadata. A revision references exactly one supported origin, file, project, or task, through tenant-qualified foreign keys. Chunks preserve revision and source location. Record embedding space and fix the vector dimension per indexed space. |
 | AI workflows | `ai_runs`, `ai_answer_citations` | Record workflow kind, initiator, status, provider and model identifiers, validated output, and safe failure metadata. Citations retain authorized source revision and location references. |
 | Intelligence | `project_health`, `domain_events` | Project-qualified health snapshots use deterministic evidence. The outbox persists event metadata, retry state, and processing receipts. |
-| Predictive risk (planned) | `risk_model_versions` | Keep model metadata and private artifact references scoped to the workspace. |
+| Predictive risk | `prediction_schedule`, `prediction_snapshots`, `prediction_outcomes` | Capture point-in-time task features and immutable outcome events. Workspace-scoped model artifacts are versioned by content hash. |
 | Approvals | `approval_requests`, `approval_revisions`, `approval_decisions`, `approval_executions`, `approval_audit_logs` | Project-qualified approvals keep an immutable payload and reviewed digest for each revision. Decisions reference the exact revision, and each approval has one execution record. |
 | Operations | `audit_events`, `outbox_events`, `idempotency_records` | Audit rows retain actor, workspace, action, target, outcome, and request correlation. Outbox rows carry dispatch state and minimal event data. Idempotency records hold a request fingerprint and replayable outcome. Enforce key uniqueness by workspace, actor, and operation for tenant requests and by actor and operation for account-scoped requests. |
 
@@ -105,3 +105,13 @@ Revision `0013_rag` creates `rag_sources`, `rag_chunks`, `rag_threads`, and `rag
 ## Phase 14 agent orchestration
 
 Revision `0014_agents` adds owner-scoped `agent_runs`, a leased `agent_jobs` queue, a deferred execution flag on approval requests, and PostgreSQL checkpoint tables in `agent_checkpoints`. The public run holds its tenant and resource references, workflow input, reserved model budget and structured result. Queue rows contain routing identifiers and lease state. The API role does not need checkpoint access. [Checkpoint and role setup](AGENT_ORCHESTRATION.md)
+
+## Phase 15 monitoring
+
+Revision `0015_monitoring` introduces project-scoped `monitor_preferences`, leased `monitor_jobs`, `monitor_snapshots`, `monitor_insights`, `monitor_reports`, `monitor_notices`, and `monitor_usage`. The queue deduplicates event keys and scheduled periods per project, and each insight fingerprint groups observations with the project cooldown. Snapshots attach to the calculating job. Reports retain their snapshot, reporting interval, evidence and selected emphasis. Usage stores provider, model, prompt version, attempt status and nullable token counts and cost. `monitor_receipts` keys per-user read state by notification.
+
+Project business records use organization and project foreign keys. The migration adds row-level access policies for project readers and the scoped intelligence worker, narrower operations access, and per-recipient notification authorization. The definer trigger can enqueue but performs no business mutation. Existing projects acquire no settings or scheduled jobs by default. Downgrade removes Phase 15 artifacts and worker policies. [Production grants](PROACTIVE_MONITORING.md#operation-and-recovery)
+
+## Phase 16 task prediction history
+
+Revision `0016_predictions` adds a per-project collection schedule, unique daily task snapshots, and outcome changes timestamped near commit. The composite task foreign keys anchor history to the organization and project. A snapshot stores its original deadline instant and feature schema version. Future transitions are joined only for label construction. Model artifacts remain private deployment files. Downgrade removes the capture schedule, snapshots, outcome history, triggers, and policies. [History and database privileges](TASK_DELAY_PREDICTION.md)
