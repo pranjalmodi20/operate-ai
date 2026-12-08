@@ -460,6 +460,28 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 
 - A live GitHub App installation and consent flow require operator-supplied credentials and a callback that matches the deployment. Verification used mocked GitHub responses. Google Drive, Google Calendar and Slack connectors remain staged. [Setup, permissions, and synchronization limits](EXTERNAL_INTEGRATIONS.md)
 
+## Security and QA audit · Phases 1–17
+
+**Date** 2026-12-08
+
+### Changes
+
+- Bounded streamed and declared HTTP request bodies, added browser security headers, and rejected null characters before database writes.
+- Added production database role checks to the API and Celery, moved document and meeting authorization before upload buffering, and added per-user and per-workspace meeting analysis quotas.
+- Added Alembic revision `0018_rag_source_index` for source-scoped RAG updates and deletion. Corrected accessible names in the workspace shell.
+- Added backend security regressions and Playwright checks for independent organizations, navigation, security headers, and selected WCAG A/AA rules.
+
+### Verification
+
+- `pytest -q -ra --tb=short` passed 94 tests against disposable PostgreSQL and Redis. The optional paid planner-provider test was skipped. Ruff lint, Ruff format, and `pip check` passed.
+- All 22 Playwright scenarios passed across four isolated databases. ESLint, Prettier, TypeScript, and the Next.js Webpack production build passed. The default Turbopack build hit a local CSS worker port permission error. Local API and database health endpoints returned `ok`.
+- Alembic upgrade to `0018`, rollback to `0017_integrations`, re-upgrade, and schema drift checks passed on isolated PostgreSQL. The synthetic query plan used all three source-key columns and returned four matching rows without scanning the tenant-wide result set.
+- `npm audit` and `pip-audit` reported no known advisories after the local pip update. A repository history pattern scan found no matches for the tested token and key formats.
+
+### Remaining work
+
+- Verify deployment configuration and recovery with staging infrastructure, pay-per-use provider limits, file scanning and parser isolation, and live-provider credentials. The [security audit](SECURITY_AUDIT.md) records the findings, verification scope, and release gates.
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

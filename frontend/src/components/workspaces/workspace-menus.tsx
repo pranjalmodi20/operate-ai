@@ -8,7 +8,7 @@ import { useCallback, useState } from "react";
 import { leaveSession, useAuth } from "@/components/auth/auth-state";
 import { useChatRealtime } from "@/components/chat/chat-realtime";
 import { Feedback } from "@/components/auth/fields";
-import { Avatar } from "@/components/ui/avatar";
+import { Avatar, avatarInitials } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
   Dropdown,
@@ -38,10 +38,7 @@ export function WorkspaceSwitcher({
   return (
     <Dropdown>
       <DropdownTrigger asChild>
-        <Button
-          aria-label="Switch workspace"
-          className="min-h-13 w-full justify-start gap-2.5 p-2 font-normal"
-        >
+        <Button className="min-h-13 w-full justify-start gap-2.5 p-2 font-normal">
           <Avatar name={workspace.name} className="size-8" />
           <span className="min-w-0 flex-1 text-left">
             <span className="block truncate text-xs font-semibold text-foreground">
@@ -51,6 +48,7 @@ export function WorkspaceSwitcher({
               {roleName[workspace.role]}
             </span>
           </span>
+          <span className="sr-only">Switch workspace</span>
           <ChevronsUpDown aria-hidden="true" className="size-3.5 text-muted-foreground" />
         </Button>
       </DropdownTrigger>
@@ -90,7 +88,12 @@ export function ProfileMenu() {
     <>
       <Dropdown>
         <DropdownTrigger asChild>
-          <Button variant="ghost" size="icon" aria-label="Open account menu" className="rounded-xl">
+          <Button
+            variant="ghost"
+            size="icon"
+            aria-label={`${avatarInitials(user.name)}, Open account menu`}
+            className="rounded-xl"
+          >
             <Avatar name={user.name} className="rounded-full" />
           </Button>
         </DropdownTrigger>

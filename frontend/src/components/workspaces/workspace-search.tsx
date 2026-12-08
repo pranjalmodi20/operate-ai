@@ -113,7 +113,8 @@ export function WorkspaceSearch({
     <Dialog open={open} onOpenChange={changeVisibility}>
       <DialogTrigger asChild>
         <Button
-          aria-label="Open global search"
+          aria-label="Search ⌘ K, Open global search"
+          aria-keyshortcuts="Meta+K Control+K"
           className="size-10 px-0 lg:size-auto lg:min-h-9 lg:justify-start lg:gap-2 lg:px-3"
         >
           <Search aria-hidden="true" />

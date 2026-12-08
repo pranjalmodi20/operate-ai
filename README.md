@@ -23,6 +23,7 @@ In one terminal, start the backend from the repository root.
 cd backend
 python3.13 -m venv .venv
 . .venv/bin/activate
+python -m pip install --upgrade "pip>=26.2"
 python -m pip install -r requirements-dev.txt
 alembic upgrade head
 uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000 --no-access-log
@@ -66,7 +67,7 @@ curl -fsS http://127.0.0.1:8000/api/v1/health/db
 
 Set `NEXT_PUBLIC_API_BASE_URL` to the browser-facing API base before starting Next.js or building for deployment. Use `/` for same-origin requests when a reverse proxy routes `/api/v1` to FastAPI. The backend allows the explicit JSON array in `CORS_ORIGINS` when `APP_ENV=development`. In other environments, use same-origin routing.
 
-Alembic enables the `vector` extension. In production, set `DATABASE_URL` to a non-owner PostgreSQL role without superuser or `BYPASSRLS` privileges. Set `MIGRATION_DATABASE_URL` to the separate migration account. It must have permission to install the extension or run against a database where a privileged operator has already enabled it. [Database design](docs/DATABASE_DESIGN.md)
+Alembic enables the `vector` extension. In production, set `DATABASE_URL` to a non-owner PostgreSQL role without superuser or `BYPASSRLS` privileges. Production API and worker pools reject privileged database logins and owners of row-secured tables. Set `MIGRATION_DATABASE_URL` to the separate migration account. It must have permission to install the extension or run against a database where a privileged operator has already enabled it. [Database design](docs/DATABASE_DESIGN.md)
 
 ## Team collaboration
 
@@ -155,4 +156,4 @@ Run `npm run test:e2e` against a frontend and backend connected to a disposable 
 - `frontend/` contains the Next.js App Router UI, shadcn/ui primitives, and typed API client.
 - `backend/` contains the FastAPI application, SQLAlchemy persistence, Alembic migrations, and Pytest tests.
 - `compose.yaml` configures the local PostgreSQL service.
-- [Architecture](docs/ARCHITECTURE.md), [roadmap](docs/DEVELOPMENT_ROADMAP.md), and [progress log](docs/PROGRESS.md) describe the design and implementation status.
+- [Security and QA audit](docs/SECURITY_AUDIT.md), [architecture](docs/ARCHITECTURE.md), [roadmap](docs/DEVELOPMENT_ROADMAP.md), and [progress log](docs/PROGRESS.md) describe the design and implementation status.

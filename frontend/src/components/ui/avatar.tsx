@@ -1,13 +1,16 @@
 import { cn } from "@/lib/utils";
 
-export function Avatar({ name, className }: { name: string; className?: string }) {
-  const initials = name
+export function avatarInitials(name: string) {
+  return name
     .trim()
     .split(/\s+/u)
     .slice(0, 2)
     .map((word) => Array.from(word)[0] ?? "")
     .join("")
     .toUpperCase();
+}
+
+export function Avatar({ name, className }: { name: string; className?: string }) {
   return (
     <span
       aria-hidden="true"
@@ -16,7 +19,7 @@ export function Avatar({ name, className }: { name: string; className?: string }
         className,
       )}
     >
-      {initials}
+      {avatarInitials(name)}
     </span>
   );
 }
