@@ -59,6 +59,7 @@ class RagChunk(Base):
             SOURCE_KEYS, [f"rag_sources.{key}" for key in SOURCE_KEYS], ondelete="CASCADE"
         ),
         Index("ix_rag_chunks_scope", "organization_id", "project_id", "space"),
+        Index("ix_rag_chunks_source", *SOURCE_KEYS),
         Index("ix_rag_chunks_search", "search", postgresql_using="gin"),
     )
     id: Mapped[UUID] = mapped_column(primary_key=True, default=uuid4)

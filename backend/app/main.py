@@ -34,6 +34,7 @@ from app.api.organizations import router as organization_router
 from app.api.planning import router as planning_router
 from app.api.projects import router as project_router
 from app.api.rag import router as rag_router
+from app.api.request_limits import RequestBodyLimit
 from app.api.tasks import router as task_router
 from app.core.config import Settings
 from app.core.logging import configure_logging, logger
@@ -54,7 +55,9 @@ def create_app(
 
     @asynccontextmanager
     async def lifespan(application: FastAPI) -> AsyncIterator[None]:
-        engine = create_database_engine(config.database_url.get_secret_value())
+        engine = create_database_engine(
+            config.database_url.get_secret_value(), require_rls=config.app_env == "production"
+        )
         application.state.database_engine = engine
         application.state.chat_hub = ChatHub(config.redis_url.get_secret_value())
         try:
@@ -96,6 +99,8 @@ def create_app(
         headers = {"Retry-After": str(exc.retry_after)} if exc.retry_after else None
         return error_response(request, exc.status, exc.code, exc.message, headers)
 
+    application.add_middleware(RequestBodyLimit)
+
     @application.middleware("http")
     async def handle_request(
         request: Request, call_next: Callable[[Request], Awaitable[Response]]
@@ -116,6 +121,9 @@ def create_app(
 
         response.headers["X-Request-ID"] = request_id
         response.headers["Cache-Control"] = "no-store"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["Referrer-Policy"] = "no-referrer"
+        response.headers["X-Frame-Options"] = "DENY"
         logger.info(
             "request_completed",
             extra={

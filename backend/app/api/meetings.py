@@ -11,6 +11,7 @@ from app.ai.providers import ProviderError, configured_provider
 from app.api.auth import Database, Input, csrf_protected
 from app.api.organizations import Actor, ReadScope, WriteScope
 from app.domain import meetings, organizations
+from app.domain.auth_rate_limit import consume_limits
 from app.domain.identity import IdentityError
 from app.persistence.meetings import (
     Meeting,
@@ -119,7 +120,13 @@ def details(meeting_id: UUID, db: Database, scope: ReadScope, actor: Actor):
     }
 
 
-async def source_content(request: Request, _scope: ReadScope):
+def require_meeting_upload(meeting_id: UUID, db: Database, scope: ReadScope):
+    meeting, _ = meetings.resolve(db, scope, meeting_id, write=True)
+    if db.get(MeetingJob, (meeting.organization_id, meeting.id)):
+        raise IdentityError(409, "meeting_source_exists", "This meeting already has a source.")
+
+
+async def source_content(request: Request, _: Annotated[None, Depends(require_meeting_upload)]):
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > intelligence.MAX_AUDIO:
@@ -142,7 +149,6 @@ def upload(
     processing_consent: bool = False,
     recording_consent: bool = False,
 ):
-    meetings.resolve(db, scope, meeting_id, write=True)
     if not processing_consent:
         raise IdentityError(
             422,
@@ -193,6 +199,16 @@ def upload(
     scope = organizations.authorize(db, actor, scope.organization.id, write=True)
     meeting, _ = meetings.resolve(db, scope, meeting_id, write=True)
     meetings.queue(db, meeting, actor, filename, source, recording_consent and source == "audio")
+    consume_limits(
+        request.app.state.database_engine,
+        request.app.state.browser_auth.key,
+        "meeting_analysis",
+        [
+            (f"actor:{actor.id}", settings.ai_runs_per_hour),
+            (f"organization:{meeting.organization_id}", settings.ai_workspace_runs_per_hour),
+        ],
+        3600,
+    )
     if source == "audio":
         db.add(MeetingRecording(**meetings.keys(meeting), data=data))
     else:

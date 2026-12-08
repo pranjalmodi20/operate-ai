@@ -66,6 +66,10 @@ app.conf.update(
 )
 
 
+def runtime_engine(url: str):
+    return create_database_engine(url, require_rls=settings.app_env == "production")
+
+
 @lru_cache
 def engine():
     url = settings.intelligence_database_url
@@ -73,7 +77,7 @@ def engine():
         if settings.app_env == "production":
             raise RuntimeError("Set INTELLIGENCE_DATABASE_URL for the scoped worker role.")
         url = settings.database_url
-    return create_database_engine(url.get_secret_value())
+    return runtime_engine(url.get_secret_value())
 
 
 @app.task(
@@ -93,7 +97,7 @@ def document_engine():
         if settings.app_env == "production":
             raise RuntimeError("Set DOCUMENT_DATABASE_URL for the scoped document worker role.")
         url = settings.database_url
-    return create_database_engine(url.get_secret_value())
+    return runtime_engine(url.get_secret_value())
 
 
 @app.task(name="operate_ai.drain_documents", soft_time_limit=75, time_limit=90)
@@ -108,7 +112,7 @@ def meeting_engine():
         if settings.app_env == "production":
             raise RuntimeError("Set MEETING_DATABASE_URL for the scoped meeting worker role.")
         url = settings.database_url
-    return create_database_engine(url.get_secret_value())
+    return runtime_engine(url.get_secret_value())
 
 
 @app.task(name="operate_ai.process_meeting", soft_time_limit=65, time_limit=75)
@@ -125,7 +129,7 @@ def rag_engine():
         if settings.app_env == "production":
             raise RuntimeError("Set RAG_DATABASE_URL for the scoped indexing worker.")
         url = settings.database_url
-    return create_database_engine(url.get_secret_value())
+    return runtime_engine(url.get_secret_value())
 
 
 @app.task(name="operate_ai.index_workspace_source", soft_time_limit=360, time_limit=400)
@@ -144,12 +148,12 @@ def agent_control_engine():
                 "Set AGENT_CONTROL_DATABASE_URL for the agent queue and checkpoints."
             )
         url = settings.database_url
-    return create_database_engine(url.get_secret_value())
+    return runtime_engine(url.get_secret_value())
 
 
 @lru_cache
 def agent_business_engine():
-    return create_database_engine(settings.database_url.get_secret_value())
+    return runtime_engine(settings.database_url.get_secret_value())
 
 
 @app.task(name="operate_ai.advance_agent", soft_time_limit=70, time_limit=85)
@@ -199,7 +203,7 @@ def capture_prediction_history():
 @lru_cache
 def integration_engine():
     url = settings.integration_database_url or settings.database_url
-    return create_database_engine(url.get_secret_value())
+    return runtime_engine(url.get_secret_value())
 
 
 @app.task(

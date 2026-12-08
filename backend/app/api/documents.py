@@ -44,7 +44,7 @@ def unavailable():
     return IdentityError(503, "document_storage_unavailable", "Document storage is unavailable.")
 
 
-async def payload(request: Request, _scope: ReadScope) -> bytes:
+async def payload(request: Request) -> bytes:
     data = bytearray()
     async for chunk in request.stream():
         if len(data) + len(chunk) > document_extract.MAX_BYTES:
@@ -55,7 +55,27 @@ async def payload(request: Request, _scope: ReadScope) -> bytes:
     return bytes(data)
 
 
-Content = Annotated[bytes, Depends(payload)]
+def require_new_document(db: Database, scope: ReadScope, project_id: UUID | None = None):
+    if project_id:
+        projects.authorize(db, scope, project_id).require("owner", "editor")
+
+
+def require_document_version(document_id: UUID, db: Database, scope: ReadScope):
+    _, manageable = documents.get(db, scope, document_id)
+    if not manageable:
+        raise organizations.denied()
+
+
+async def new_document_payload(request: Request, _: Annotated[None, Depends(require_new_document)]):
+    return await payload(request)
+
+
+async def version_payload(request: Request, _: Annotated[None, Depends(require_document_version)]):
+    return await payload(request)
+
+
+NewDocumentContent = Annotated[bytes, Depends(new_document_payload)]
+VersionContent = Annotated[bytes, Depends(version_payload)]
 
 
 def validated(filename, data):
@@ -120,7 +140,7 @@ def finalize_upload(db, actor, doc, version, store, data):
 @router.post("", status_code=201, dependencies=csrf_protected)
 def create_document(
     filename: Filename,
-    data: Content,
+    data: NewDocumentContent,
     db: Database,
     actor: Actor,
     scope: ReadScope,
@@ -128,8 +148,6 @@ def create_document(
     project_id: UUID | None = None,
     restricted: bool = False,
 ):
-    if project_id:
-        projects.authorize(db, scope, project_id).require("owner", "editor")
     name, kind = validated(filename, data)
     scope = organizations.authorize(db, actor, scope.organization.id, write=True)
     doc, version = documents.create(db, scope, actor, name, kind, data, project_id, restricted)
@@ -140,15 +158,12 @@ def create_document(
 def upload_version(
     document_id: UUID,
     filename: Filename,
-    data: Content,
+    data: VersionContent,
     db: Database,
     actor: Actor,
     scope: ReadScope,
     store: Storage,
 ):
-    _, manageable = documents.get(db, scope, document_id)
-    if not manageable:
-        raise organizations.denied()
     name, kind = validated(filename, data)
     scope = organizations.authorize(db, actor, scope.organization.id, write=True)
     doc, _ = documents.get(db, scope, document_id, write=True)
