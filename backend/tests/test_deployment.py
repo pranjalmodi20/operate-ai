@@ -14,6 +14,12 @@ from app.core.config import Settings
 from app.core.deployment import validate
 from app.core.telemetry import observe_ai
 from app.persistence.database import UnsafeRuntimeRole, check_worker_role
+from app.workers.documents import parse
+
+
+def test_document_worker_extraction_is_independent_of_working_directory(tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+    assert parse("txt", b"Fixture document content")[0][-1] == "Fixture document content"
 
 
 def config(**changes):

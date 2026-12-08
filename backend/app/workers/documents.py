@@ -3,6 +3,7 @@ import subprocess
 import sys
 from datetime import timedelta
 from hashlib import sha256
+from pathlib import Path
 
 from sqlalchemy import and_, delete, select
 from sqlalchemy.orm import Session
@@ -28,6 +29,7 @@ def parse(kind, data):
             stderr=subprocess.DEVNULL,
             timeout=15,
             check=True,
+            cwd=Path(__file__).resolve().parents[2],
             env={"PATH": "/usr/bin:/bin"},
         )
         return json.loads(output.stdout)

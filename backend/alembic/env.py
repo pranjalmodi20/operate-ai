@@ -27,6 +27,13 @@ else:
     try:
         with engine.begin() as connection:
             if settings.app_env == "production":
+                can_backfill = connection.scalar(
+                    text(
+                        "SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = current_user"
+                    )
+                )
+                if not can_backfill:
+                    raise RuntimeError("Production migrations require a dedicated RLS bypass role.")
                 connection.execute(text("SET LOCAL lock_timeout = '5s'"))
                 locked = connection.scalar(text("SELECT pg_try_advisory_xact_lock(1827029425)"))
                 if not locked:
