@@ -8,7 +8,7 @@ from app.core.config import Settings
 from app.persistence.database import create_database_engine
 from app.persistence.document_storage import get_store
 from app.persistence.identity import utcnow
-from app.workers import agents, documents, meetings, monitoring, predictions, rag
+from app.workers import agents, documents, integrations, meetings, monitoring, predictions, rag
 from app.workers.outbox import drain
 
 settings = Settings()
@@ -40,6 +40,11 @@ app.conf.update(
         "index-workspace-sources": {
             "task": "operate_ai.index_workspace_source",
             "schedule": 3.0,
+            "options": {"expires": 30},
+        },
+        "synchronize-workspace-integrations": {
+            "task": "operate_ai.sync_integrations",
+            "schedule": 15.0,
             "options": {"expires": 30},
         },
         "capture-task-prediction-history": {
@@ -189,3 +194,25 @@ def capture_prediction_history():
     while captured < 100 and monotonic() < deadline and predictions.collect_one(worker):
         captured += 1
     return captured
+
+
+@lru_cache
+def integration_engine():
+    url = settings.integration_database_url or settings.database_url
+    return create_database_engine(url.get_secret_value())
+
+
+@app.task(
+    name="operate_ai.sync_integrations",
+    soft_time_limit=55,
+    time_limit=65,
+    autoretry_for=(OperationalError,),
+    retry_backoff=True,
+    max_retries=3,
+)
+def sync_integrations():
+    if not settings.github_client_id or (
+        settings.app_env == "production" and settings.integration_database_url is None
+    ):
+        return 0
+    return integrations.drain(integration_engine(), agent_business_engine(), settings)

@@ -104,3 +104,7 @@ The monitoring queue consumes committed domain and approval events through trans
 ## Task delay prediction
 
 The intelligence worker captures one daily observation per eligible task using a consistent transaction snapshot. Deferred database triggers record outcome transitions through normal task and approval execution paths. The offline trainer selects one mature observation per task, purges late labels at chronological split boundaries, fits and calibrates candidate models, and exports a workspace-bound JSON artifact. The read-only prediction API validates artifact eligibility and exposes calibrated probabilities and supported feature explanations. Without an eligible artifact the dashboard displays existing rule-based signals. [Task delay model design](TASK_DELAY_PREDICTION.md)
+
+## External workspace integrations
+
+The integration boundary separates provider transport, OAuth and credential storage, source mapping, synchronization, and permission-aware reads. Phase 17 implements GitHub App authorization and pull-request metadata. Celery revalidates current workspace membership and the mapping owner’s provider access. The webhook accepts only authenticated routing metadata and wakes mapped sources. The Knowledge Agent handles verified GitHub metadata through a dedicated read tool and persists only its source reference. [Connector setup and permission model](EXTERNAL_INTEGRATIONS.md)

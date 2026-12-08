@@ -26,6 +26,7 @@ from app.api.errors import (
     handle_validation_error,
 )
 from app.api.health import router
+from app.api.integrations import router as integrations_router
 from app.api.intelligence import router as intelligence_router
 from app.api.meetings import router as meeting_router
 from app.api.monitoring import router as monitoring_router
@@ -80,6 +81,7 @@ def create_app(
     application.include_router(approval_router)
     application.include_router(planning_router)
     application.include_router(intelligence_router)
+    application.include_router(integrations_router)
     application.include_router(monitoring_router)
 
     application.include_router(chat_router)

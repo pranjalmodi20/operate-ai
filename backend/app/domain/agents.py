@@ -10,6 +10,7 @@ from app.ai import agents as graph
 from app.ai import providers
 from app.domain import (
     approvals,
+    integrations,
     intelligence,
     meetings,
     organizations,
@@ -20,6 +21,7 @@ from app.domain import (
 )
 from app.domain.action_policy import EvidenceInput
 from app.domain.identity import IdentityError
+from app.integrations.github import Unavailable
 from app.persistence.agents import AgentJob, AgentRun
 from app.persistence.approvals import ApprovalDecision
 from app.persistence.identity import User, utcnow
@@ -72,6 +74,8 @@ def create(db, scope, actor, request: graph.Request):
         project = projects.authorize(db, scope, request.project_id)
         if request.request_approval and graph.route(request) == "risk":
             project.require("owner", "editor")
+    if request.github_source:
+        integrations.source(db, scope, request.project_id, request.github_source)
     if request.revision:
         planning.get(db, scope, request.revision.run_id, own=True)
     row = AgentRun(
@@ -320,8 +324,27 @@ class Services:
         )
 
     def knowledge(self):
-        with self.scope() as (_, _, _, run):
+        with self.scope() as (db, workspace, _, run):
             question, project = run.request["question"], run.project_id
+            github_source = run.request.get("github_source")
+            if github_source:
+                try:
+                    provider = integrations.client(self.settings)
+                    integrations.authorized_items(
+                        db,
+                        workspace,
+                        project,
+                        UUID(github_source),
+                        self.settings,
+                        provider,
+                    )
+                except Unavailable as exc:
+                    raise integrations.error(exc) from None
+                return result(
+                    "Authorized pull request metadata checked.",
+                    "github_pull_requests",
+                    data={"github_source": github_source},
+                )
         mode = rag.intent(question)
         if mode:
             answer = {"kind": "facts", "mode": mode}

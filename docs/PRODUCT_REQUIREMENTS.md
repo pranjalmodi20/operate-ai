@@ -27,6 +27,7 @@ Role and resource rules are defined in the [API contracts](API_CONTRACTS.md) and
 | Proactive monitoring and reports | Project owners choose when to analyze work and who receives in-app notices. Project readers receive evidence-backed risk updates, health history, and verified daily and weekly reports. Repeated alerts follow a cooldown, and sensitive proposals require independent approval. |
 | Corrective actions | Workspace members receive recommendations with supporting evidence and expected effects. Eligible changes enter a review queue with before-and-after values. Rejected, stale, or expired changes require a new proposal before execution. |
 | Files and ingestion | Authorized users can upload private workspace files within configurable format and size limits. The UI shows verification, indexing, ready, and failure states. Removal or access revocation takes effect for retrieval and future download authorizations. |
+| External integrations | A signed-in user maps repositories they can access to authorized workspace projects. Pull-request previews and agent reads verify current provider access. External business writes require the approval workflow. |
 | Governance | Workspace administrators can review approval and audit history. Tenant data and role enforcement apply equally to interactive requests, jobs, events, and AI tools. |
 
 ## User journeys

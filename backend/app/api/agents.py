@@ -7,9 +7,10 @@ from sqlalchemy import select
 from app.ai.agents import Request as AgentRequest
 from app.api.auth import Auth, Database, csrf_protected
 from app.api.organizations import Actor, ReadScope
-from app.domain import agents, approvals, organizations, rag
+from app.domain import agents, approvals, integrations, organizations, rag
 from app.domain.auth_rate_limit import consume_limits
 from app.domain.identity import IdentityError
+from app.integrations.github import Unavailable
 from app.persistence.agents import AgentRun
 
 router = APIRouter(prefix="/api/v1/workspaces/{workspace_id}/agents", tags=["Agent activity"])
@@ -89,6 +90,16 @@ def detail(run_id: UUID, db: Database, scope: ReadScope, request: Request):
         )
         output["answer"] = {"kind": kind, "parts": parts}
         evidence = [item for item in evidence if item["kind"] != "source"]
+    if source_id := output.pop("github_source", None):
+        settings = request.app.state.settings
+        try:
+            provider = integrations.client(settings)
+            live = integrations.authorized_items(
+                db, scope, row.project_id, UUID(source_id), settings, provider
+            )
+            output["github"] = integrations.summary(live)
+        except (Unavailable, IdentityError):
+            output["github"] = {"unavailable": True}
     if row.meeting_id and output.get("meeting_id"):
         output["meeting"] = agents.meeting_output(db, scope, row.meeting_id)
     approval_status = state.get("approval_status")

@@ -300,3 +300,20 @@ All routes require project read access and use `/api/v1/workspaces/{workspace_id
 | `GET /tasks/{task_id}/prediction` | Returns the task’s prediction or an unavailable result for a visible task outside the scoring window. Foreign or missing task IDs return 404. |
 
 Each result includes `task_id`, `title`, `source` (`model`, `rules`, or `unavailable`), `model_version`, `prediction_timestamp`, `deadline_at`, `delay_probability`, `rule_flag`, and `explanations`. With rule fallback, the model version and probability are null. Responses are read-only and never change work assignments or dates. [Prediction horizon and evidence](TASK_DELAY_PREDICTION.md)
+
+## External workspace integrations
+
+Workspace endpoints are under `/api/v1/workspaces/{workspace_id}/integrations`. Mutations require the session and CSRF protection. A repository mapping is visible only to its connecting user while that user has project access.
+
+| Method and suffix | Behavior |
+| --- | --- |
+| `GET /` | Returns connection status, confirmed read grants, mapping statuses and last synchronization times. |
+| `POST /github/authorize` | Starts a GitHub App OAuth flow and returns its authorization URL. |
+| `DELETE /github` | Disconnects the current user and deletes their local integration data for this workspace. |
+| `GET /github/repositories` | Lists accessible installed repositories with installation IDs. |
+| `POST /github/mappings` | Maps a verified repository to a project. Requires project owner or editor access and a body with `project_id`, `installation_id` and `repository_id`. |
+| `GET /projects/{project_id}/github/{source_id}` | Rechecks current permissions and returns the latest authorized pull-request window. |
+| `POST /projects/{project_id}/github/{source_id}/sync` | Queues a synchronization subject to the active retry delay. |
+| `DELETE /projects/{project_id}/github/{source_id}` | Removes the caller’s mapping and cached metadata. |
+
+GitHub redirects to `GET /api/v1/integrations/github/callback`. The signed webhook receiver is `POST /api/v1/integrations/github/webhook`. The Knowledge Agent launch API accepts `github_source` with the mapped `project_id`, and run details recheck provider permissions before materializing counts. [Provider setup and operational limits](EXTERNAL_INTEGRATIONS.md)

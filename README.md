@@ -122,6 +122,10 @@ In **AI Insights**, choose a project and open **Monitoring settings**. Enable an
 
 **AI Insights** shows rule-based deadline risk by default. Daily Celery capture collects private, point-in-time task features for each project. Install the optional training dependencies on a trusted offline host to train and evaluate a per-workspace model. Serving starts only after an eligible artifact is deployed. [History, evaluation, and rollout](docs/TASK_DELAY_PREDICTION.md)
 
+## External integrations
+
+Open **Integrations** in a workspace to authorize a configured GitHub App, map repositories, and review synchronized pull requests. GitHub access is verified under the connecting user. Google Drive, Google Calendar and Slack are shown as upcoming. [GitHub App setup and operations](docs/EXTERNAL_INTEGRATIONS.md)
+
 ## Development checks
 
 From `backend/` with the virtual environment activated, run the backend tests and checks.

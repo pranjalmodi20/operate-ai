@@ -436,6 +436,30 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 
 - The local development database had zero snapshots and zero mature labels immediately after migration. No real-world predictive accuracy was established. Let authorized history accumulate and evaluate it against the documented deployment gates before approving a model. Pipeline test data was synthetic and is ineligible for deployment. [History, evaluation, and rollout](TASK_DELAY_PREDICTION.md)
 
+## Phase 17 · External workspace integrations
+
+**Date** 2026-12-08
+
+**Status** GitHub connector implemented and verified with a mocked provider
+
+### Implemented
+
+- Added GitHub App OAuth with PKCE, expiring one-time state, narrowly scoped repository permissions, and encrypted token storage and rotation.
+- Added workspace integration settings with connection status, permissions, repository-to-project mapping, verified pull-request preview, last sync, and disconnect. Google Drive, Google Calendar and Slack remain upcoming.
+- Added signed webhook delivery verification, deduplication, Redis and Celery scheduling, conditional ETag synchronization, rate-limit backoff, cache reconciliation, and provider permission rechecks.
+- Added a scoped Knowledge Agent read for GitHub pull requests. Saved workflows keep references and recheck both project and provider permissions before returning counts. The connector exposes read operations only.
+
+### Verification
+
+- Verified upgrade, rollback to `0016_predictions`, re-upgrade and Alembic schema drift on isolated PostgreSQL. Applied `0017_integrations` locally and confirmed database health and nine integration paths.
+- `pytest -q -ra --tb=short` passed 82 tests with isolated PostgreSQL and Redis. The optional paid planner-provider test was skipped. Mocked GitHub coverage verifies OAuth replay and account binding, encrypted storage and refresh, webhook validation and deduplication, cross-tenant and cross-user access, conditional synchronization, deletion, rate limits, and revoked agent evidence.
+- All 20 Playwright scenarios passed against isolated services. The new mobile journey confirms that GitHub is shown as unconfigured without credentials and staged providers offer no connection action.
+- Ruff, Python dependency checks, ESLint, Prettier, TypeScript, and the Webpack production build passed.
+
+### Remaining work
+
+- A live GitHub App installation and consent flow require operator-supplied credentials and a callback that matches the deployment. Verification used mocked GitHub responses. Google Drive, Google Calendar and Slack connectors remain staged. [Setup, permissions, and synchronization limits](EXTERNAL_INTEGRATIONS.md)
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

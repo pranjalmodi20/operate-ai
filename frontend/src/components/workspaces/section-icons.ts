@@ -9,6 +9,7 @@ import {
   ListTodo,
   MessageCircle,
   NotebookText,
+  Plug,
   Settings,
   Sparkles,
   UsersRound,
@@ -33,5 +34,6 @@ export const sectionIcons = {
   "agent-activity": Activity,
   reports: ChartNoAxesColumnIncreasing,
   notifications: Bell,
+  integrations: Plug,
   settings: Settings,
 } satisfies Record<SectionSlug, typeof LayoutGrid>;

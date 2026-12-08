@@ -34,6 +34,7 @@ class Request(Schema):
     workflow: Agent | Literal["auto"] = "auto"
     project_id: UUID | None = None
     meeting_id: UUID | None = None
+    github_source: UUID | None = None
     question: Annotated[str, StringConstraints(strip_whitespace=True, max_length=1200)] = ""
     plan_brief: Brief | None = None
     revision: DraftRevision | None = None
@@ -57,7 +58,9 @@ class Request(Schema):
             raise ValueError("This workflow does not accept the approval flag.")
         if agent in ("monitoring", "risk", "reporting") and not self.project_id:
             raise ValueError("Select a project.")
-        if agent == "knowledge" and len(self.question) < 2:
+        if self.github_source and (agent != "knowledge" or not self.project_id):
+            raise ValueError("GitHub analysis requires the Knowledge Agent and a mapped project.")
+        if agent == "knowledge" and not self.github_source and len(self.question) < 2:
             raise ValueError("Enter a workspace question.")
         if "\x00" in self.question:
             raise ValueError("Enter a valid workspace question.")
@@ -67,6 +70,8 @@ class Request(Schema):
 def route(request: Request) -> Agent:
     if request.workflow != "auto":
         return request.workflow
+    if request.github_source:
+        return "knowledge"
     if request.plan_brief or request.revision:
         return "planning"
     if request.meeting_id:

@@ -115,3 +115,7 @@ Project business records use organization and project foreign keys. The migratio
 ## Phase 16 task prediction history
 
 Revision `0016_predictions` adds a per-project collection schedule, unique daily task snapshots, and outcome changes timestamped near commit. The composite task foreign keys anchor history to the organization and project. A snapshot stores its original deadline instant and feature schema version. Future transitions are joined only for label construction. Model artifacts remain private deployment files. Downgrade removes the capture schedule, snapshots, outcome history, triggers, and policies. [History and database privileges](TASK_DELAY_PREDICTION.md)
+
+## Phase 17 external integrations
+
+Revision `0017_integrations` adds `integration_connections`, `integration_oauth_attempts`, `integration_sources`, `integration_items` and `integration_webhook_receipts`. Connections are unique to a user, provider and workspace. Mapping foreign keys include the tenant, connecting user and project. Source and item row-level policies require current project visibility. AES-GCM ciphertext protects OAuth credentials and temporary PKCE verifiers. Minimal security-definer functions enqueue verified deliveries and expose queue coordinates without granting access to provider data. [Database roles and grants](EXTERNAL_INTEGRATIONS.md#production-database-grants)

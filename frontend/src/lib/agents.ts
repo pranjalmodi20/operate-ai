@@ -61,6 +61,9 @@ export type Details = Run & {
       decisions: { text: string; classification: "explicit" | "inferred" }[];
       actions: { title: string; description: string }[];
     };
+    github?:
+      | { unavailable: true }
+      | { repository: string; synced_at: string; open: number; closed: number; drafts: number };
     answer?: { kind: string; parts: Part[] };
   };
   proposal: { kind: "publish_plan" | "mitigate_risk" | "meeting_task"; target: string } | null;

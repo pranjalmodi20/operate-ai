@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+
 import { type FormEvent, useState } from "react";
 
 import { Feedback, Field, Submit } from "@/components/auth/fields";
@@ -32,6 +34,12 @@ export function WorkspaceSettings() {
   return (
     <>
       <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">Workspace settings</h1>
+      <Link
+        className="mt-3 inline-block text-sm text-primary hover:underline"
+        href={`/workspaces/${workspace.id}/integrations`}
+      >
+        Manage integrations
+      </Link>
       <section
         aria-labelledby="workspace-details"
         className="mt-6 max-w-2xl rounded-xl border bg-card p-5 sm:p-7"

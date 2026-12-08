@@ -611,6 +611,21 @@ function RunPanel({ workspace, id, tick }: { workspace: string; id: string; tick
               </ul>
             </section>
           )}
+          {run.result.github && (
+            <section className="grid gap-2 text-sm" aria-label="GitHub pull request analysis">
+              {"unavailable" in run.result.github ? (
+                <p>GitHub evidence is unavailable. Check the current connection and access.</p>
+              ) : (
+                <>
+                  <h3 className="wrap-anywhere font-semibold">{run.result.github.repository}</h3>
+                  <p>
+                    {run.result.github.open} open · {run.result.github.drafts} drafts ·{" "}
+                    {run.result.github.closed} closed in the latest 100 updated pull requests.
+                  </p>
+                </>
+              )}
+            </section>
+          )}
           {run.result.meeting && (
             <section className="grid gap-2 text-sm">
               <h3 className="font-semibold">{run.result.meeting.title}</h3>

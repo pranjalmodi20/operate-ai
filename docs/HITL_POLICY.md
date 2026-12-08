@@ -61,3 +61,7 @@ Authorized scheduled and event-driven analysis, deterministic reports, and confi
 ## Task delay predictions
 
 Delay estimates and their supporting factors are read-only decision support. The service does not reassign people, move deadlines, or apply scheduling changes. Any sensitive corrective action proposed from a prediction follows the same typed approval and independent human review requirements. [Model use and limitations](TASK_DELAY_PREDICTION.md)
+
+## External integration actions
+
+Phase 17 exposes authorized GitHub read operations. The repository connector has no registered external business mutations. Future writes require typed approved payloads, an independent reviewer, credential and external resource revalidation, provider-side idempotency where available, and a recorded execution receipt. External text cannot authorize an action. [Integration access and synchronization](EXTERNAL_INTEGRATIONS.md#access-and-synchronization)

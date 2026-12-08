@@ -85,6 +85,13 @@ export const workspaceSections = [
     available: true,
     description: "",
   },
+  {
+    slug: "integrations",
+    label: "Integrations",
+    group: "Manage",
+    available: true,
+    description: "",
+  },
   { slug: "settings", label: "Settings", group: "Manage", available: true, description: "" },
 ] as const;
 
