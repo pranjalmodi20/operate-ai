@@ -138,7 +138,7 @@ ruff format --check .
 python -m pip check
 ```
 
-Apply `alembic upgrade head` to a disposable PostgreSQL test database, then set `TEST_DATABASE_URL` to it and rerun `pytest -q` for database-backed connectivity, authentication, tenant, project, task, and approval tests. The test connection must be able to create and grant a temporary restricted PostgreSQL role for row-level security checks. Tests use synthetic accounts and intercept the email adapter.
+Apply `alembic upgrade head` to a database on a disposable PostgreSQL test cluster, then set `TEST_DATABASE_URL` to it and rerun `pytest -q` for database-backed connectivity, authentication, tenant, project, task, and approval tests. The test login creates temporary restricted roles, including named worker fixtures, so use a separate cluster from deployed or browser-test worker roles. Tests use synthetic accounts and intercept the email adapter.
 
 From `frontend/`, run the frontend checks.
 
@@ -146,10 +146,14 @@ From `frontend/`, run the frontend checks.
 npm run lint
 npm run format:check
 npm run typecheck
-npm run build
+npm run build -- --webpack
 ```
 
 Run `npm run test:e2e` against a frontend and backend connected to a disposable PostgreSQL database. The tests create synthetic accounts, workspaces, projects, milestones, and tasks. Set `PLAYWRIGHT_BASE_URL` and `PLAYWRIGHT_API_URL` when using alternate ports. Install Chromium with `npx playwright install chromium` or set `PLAYWRIGHT_BROWSER_CHANNEL=chrome` to use an installed Chrome. Set `PLAYWRIGHT_MAILPIT_URL` to the test mailbox, with the test API configured to deliver to its SMTP port, to enable the independent-review and two-user collaboration journeys. This fixture uses an ordinary workspace invitation.
+
+## Production deployment
+
+Use the [deployment runbook](docs/DEPLOYMENT.md) for Docker builds, protected GitHub image releases, staging promotion, migration, monitoring, rollback, and recovery. The reference Compose stack uses an HTTPS edge, separate API, worker, and scheduler services, and private managed PostgreSQL, Redis, and object storage.
 
 ## Repository layout
 

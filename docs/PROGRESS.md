@@ -482,6 +482,30 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 
 - Verify deployment configuration and recovery with staging infrastructure, pay-per-use provider limits, file scanning and parser isolation, and live-provider credentials. The [security audit](SECURITY_AUDIT.md) records the findings, verification scope, and release gates.
 
+## Phase 19 · Production deployment and observability
+
+**Date** 2026-12-08
+
+### Implemented
+
+- Added non-root frontend and backend images, an HTTPS edge, separate Celery worker and scheduler services, and a one-shot migration job. The build contexts exclude local credentials, and staging and production use distinct configuration, database, Redis, storage, and provider identities.
+- Added a restricted PostgreSQL role grant matrix, production migration locking, internal schema and broker readiness, and runtime checks that reject worker access to change reviewer decisions. Document extraction works from a worker started outside the application directory.
+- Added structured API, frontend, scheduler, worker, and AI usage events. Provider-reported usage and configured rates drive cost estimates, and missing billing information remains unknown.
+- Added automated GitHub test and build jobs and a protected, manually triggered image-publishing workflow. Documented digest promotion, migration, rollback, backup, recovery, and observability in the [deployment runbook](DEPLOYMENT.md).
+
+### Verification
+
+- On a disposable PostgreSQL cluster and Redis, `pytest -q -ra --tb=short` passed **101 tests**. The optional paid planner-provider smoke test was skipped. All **22 Playwright scenarios** passed using the production-style runtime grants, independent browser databases, and local provider fixtures.
+- Verified the standalone Next.js production build and a native HTTPS smoke test with an isolated certificate. Frontend and API liveness, internal readiness, HTTP redirect, HSTS, and secure cookie flags passed. ESLint, Prettier, TypeScript, Ruff, and Python dependency checks passed.
+- The default Turbopack build failed to bind its CSS worker port in this environment. The Webpack production build passed and is the build used by the Dockerfile and CI.
+- Applied migrations with a non-superuser `BYPASSRLS` schema owner after installing pgvector separately. Verified migration locking, the upgrade/downgrade cycle, and no Alembic drift.
+- Reopened a pending approval in a fresh API instance and executed it once after independent approval in a separate worker process. The PostgreSQL backup and restore rehearsal preserved matching counts for approvals, decisions, execution receipts, checkpoints, checkpoint blobs, and checkpoint writes.
+
+### Remaining work
+
+- Provision separate managed staging and production services, certificates, registry access, runtime roles, and securely injected secrets. Configure SMTP and any enabled AI and GitHub providers, the production log collector and alerts, and provider-side spending controls.
+- Run the container builds and GitHub workflows in a Docker-enabled runner. This workstation has no Docker runtime. No images were published, paid resources provisioned, or external services deployed. Complete a staging deployment and recovery drill with the actual managed services before public use.
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

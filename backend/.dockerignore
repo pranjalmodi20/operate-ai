@@ -1,0 +1,15 @@
+*
+!app/
+!app/**
+!alembic/
+!alembic/**
+!alembic.ini
+!container-start
+!requirements.txt
+!requirements-ml.txt
+**/__pycache__
+**/*.py[cod]
+**/.env
+**/.env.*
+**/*.pem
+**/*.key

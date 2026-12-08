@@ -1,0 +1,103 @@
+name: operate-${DEPLOY_ENV:?Set DEPLOY_ENV}
+
+x-backend: &backend
+  image: ${BACKEND_IMAGE:?Set the digest-pinned backend image}
+  init: true
+  restart: unless-stopped
+  read_only: true
+  tmpfs:
+    - /tmp
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  stop_grace_period: 7m
+  volumes:
+    - "${TRUST_CA_DIR:?Set the managed service CA directory}:/etc/operate/ca:ro"
+
+services:
+  edge:
+    image: nginx:1.31.6-alpine
+    restart: unless-stopped
+    environment:
+      OPERATE_HOST: ${OPERATE_HOST:?Set the environment hostname}
+      NGINX_ENVSUBST_FILTER: "^OPERATE_HOST$"
+    ports:
+      - "80:8080"
+      - "443:8443"
+    volumes:
+      - ./edge.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - "${TLS_CERT_DIR:?Set the TLS certificate directory}:/etc/operate/tls:ro"
+    depends_on:
+      api:
+        condition: service_healthy
+      frontend:
+        condition: service_healthy
+    networks:
+      public_edge:
+        ipv4_address: ${EDGE_IP:?Set the trusted edge proxy address}
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1:8080/edge-health"]
+      interval: 30s
+      timeout: 5s
+
+  frontend:
+    image: ${FRONTEND_IMAGE:?Set the digest-pinned frontend image}
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /app/.next/cache:uid=1000,gid=1000,mode=0700
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    networks: [public_edge]
+
+  api:
+    <<: *backend
+    command: [api]
+    env_file:
+      - path: "${DEPLOY_CONFIG_DIR:?Set the environment secret directory}/api.env"
+        format: raw
+    environment:
+      TRUSTED_PROXY_IP: ${EDGE_IP:?Set the trusted edge proxy address}
+    networks: [public_edge]
+
+  worker:
+    <<: *backend
+    command: [worker]
+    env_file:
+      - path: "${DEPLOY_CONFIG_DIR:?Set the environment secret directory}/worker.env"
+        format: raw
+    healthcheck:
+      test: ["CMD-SHELL", "celery -A app.workers.celery_app:app inspect --timeout 5 --destination worker@$$HOSTNAME ping >/dev/null 2>&1"]
+      interval: 30s
+      timeout: 12s
+      start_period: 30s
+
+  scheduler:
+    <<: *backend
+    command: [beat]
+    env_file:
+      - path: "${DEPLOY_CONFIG_DIR:?Set the environment secret directory}/beat.env"
+        format: raw
+    healthcheck:
+      test: ["CMD-SHELL", "test -s /tmp/operate-beat.pid && kill -0 \"$$(cat /tmp/operate-beat.pid)\""]
+      interval: 30s
+      timeout: 5s
+      start_period: 15s
+
+  migrate:
+    <<: *backend
+    profiles: [release]
+    command: [migrate]
+    restart: "no"
+    healthcheck:
+      disable: true
+    env_file:
+      - path: "${DEPLOY_CONFIG_DIR:?Set the environment secret directory}/migrate.env"
+        format: raw
+
+networks:
+  public_edge:
+    ipam:
+      config:
+        - subnet: ${EDGE_SUBNET:?Set a dedicated edge subnet}

@@ -1,0 +1,65 @@
+map $http_upgrade $connection_upgrade {
+    default upgrade;
+    '' close;
+}
+
+# Omit path, query, client address, headers, and cookies.
+log_format operate escape=json
+    '{"timestamp":"$time_iso8601","event":"edge_request","method":"$request_method",'
+    '"status":$status,"duration_seconds":$request_time,"request_id":"$upstream_http_x_request_id"}';
+access_log /dev/stdout operate;
+# Nginx request-processing errors can contain the raw request target.
+error_log /dev/null error;
+
+server {
+    listen 8080 default_server;
+    server_name _;
+    location = /edge-health { return 204; }
+    location / { return 308 https://${OPERATE_HOST}$request_uri; }
+}
+
+server {
+    listen 8443 ssl default_server;
+    server_name ${OPERATE_HOST};
+    ssl_certificate /etc/operate/tls/fullchain.pem;
+    ssl_certificate_key /etc/operate/tls/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+
+    if ($host != ${OPERATE_HOST}) { return 421; }
+    # Docker's DNS resolver refreshes backend addresses when containers are replaced.
+    resolver 127.0.0.11 valid=10s ipv6=off;
+    set $api "http://api:8000";
+    set $frontend "http://frontend:3000";
+    client_max_body_size 10m;
+    client_header_timeout 10s;
+    client_body_timeout 12s;
+    proxy_connect_timeout 5s;
+    proxy_read_timeout 90s;
+    proxy_send_timeout 20s;
+    proxy_http_version 1.1;
+    proxy_set_header Host $host;
+    proxy_set_header X-Forwarded-Proto https;
+    proxy_set_header X-Forwarded-For $remote_addr;
+    proxy_set_header Forwarded "";
+
+    location ~ ^/api/v1/health/(db|ready)/?$ { return 404; }
+
+    location /api/ {
+        proxy_buffering off;
+        proxy_request_buffering off;
+        proxy_pass $api;
+    }
+    location /ws/ {
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-Proto https;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header Forwarded "";
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection $connection_upgrade;
+        proxy_pass $api;
+    }
+    location / {
+        proxy_pass $frontend;
+    }
+}

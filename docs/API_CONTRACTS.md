@@ -318,6 +318,10 @@ Workspace endpoints are under `/api/v1/workspaces/{workspace_id}/integrations`. 
 
 GitHub redirects to `GET /api/v1/integrations/github/callback`. The signed webhook receiver is `POST /api/v1/integrations/github/webhook`. The Knowledge Agent launch API accepts `github_source` with the mapped `project_id`, and run details recheck provider permissions before materializing counts. [Provider setup and operational limits](EXTERNAL_INTEGRATIONS.md)
 
+## Production readiness
+
+`GET /api/v1/health` reports API process liveness. `GET /api/v1/health/ready` checks the running image's Alembic heads, pgvector, and Redis, returning `503` with `not_ready` when a dependency fails. The production edge keeps readiness and the database-only check internal. The Next.js process exposes `GET /healthz`. [Deployment and monitoring](DEPLOYMENT.md)
+
 ## Request size and browser protections
 
 API bodies have a 1 MiB default limit before JSON parsing. Document and meeting source uploads allow 10 MiB, task attachments allow 5 MiB, and GitHub webhook delivery accepts up to 2 MiB. The server returns 413 for bodies over the applicable limit, including streamed bodies. Public JSON request models reject null characters with a validation response. GitHub OAuth callback responses use the same no-referrer policy as other API responses.

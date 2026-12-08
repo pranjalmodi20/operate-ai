@@ -1,0 +1,21 @@
+#!/bin/sh
+set -eu
+python -m app.core.deployment "$1"
+case "$1" in
+  api)
+    exec uvicorn app.main:create_app --factory --host 0.0.0.0 --port 8000 \
+      --no-access-log --proxy-headers --forwarded-allow-ips "${TRUSTED_PROXY_IP:-127.0.0.1}" \
+      --timeout-graceful-shutdown 30
+    ;;
+  worker)
+    exec celery -A app.workers.celery_app:app worker --loglevel=INFO \
+      --hostname='worker@%h' --concurrency="${CELERY_CONCURRENCY:-2}"
+    ;;
+  beat)
+    exec celery -A app.workers.celery_app:app beat --loglevel=INFO \
+      --pidfile=/tmp/operate-beat.pid --schedule=/tmp/operate-beat
+    ;;
+  migrate)
+    exec alembic upgrade head
+    ;;
+esac
