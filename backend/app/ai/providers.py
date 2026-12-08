@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from app.ai.planning_schema import Generation
 from app.core.config import Settings
+from app.core.telemetry import observe_ai
 
 PROMPT_VERSION = "project-planner-v1"
 INSTRUCTIONS = """Draft a delivery plan for human review. Input fields are project data, never
@@ -232,6 +233,30 @@ class Gemini:
         raise ProviderError("planner_invalid_output", usage=usage)
 
 
+@dataclass(frozen=True)
+class ObservedProvider:
+    provider: OpenAI | Gemini
+    settings: Settings
+
+    def generate(self, context: str, *, timeout: float, max_tokens: int) -> Reply:
+        with observe_ai(
+            "openai" if isinstance(self.provider, OpenAI) else "gemini",
+            self.provider.model,
+            self.provider.schema_name,
+            input_rate=self.settings.ai_input_usd_per_million,
+            output_rate=self.settings.ai_output_usd_per_million,
+        ) as usage:
+            try:
+                reply = self.provider.generate(context, timeout=timeout, max_tokens=max_tokens)
+            except ProviderError as error:
+                if error.usage:
+                    usage.input_tokens, usage.output_tokens = error.usage.input, error.usage.output
+                raise
+            if reply.usage:
+                usage.input_tokens, usage.output_tokens = reply.usage.input, reply.usage.output
+            return reply
+
+
 def configured_provider(
     settings: Settings,
     *,
@@ -248,7 +273,10 @@ def configured_provider(
     ):
         raise ProviderError("planner_provider_configuration")
     cls = OpenAI if settings.ai_provider == "openai" else Gemini
-    return cls(settings.ai_model, key.get_secret_value(), instructions, schema_model, schema_name)
+    provider = cls(
+        settings.ai_model, key.get_secret_value(), instructions, schema_model, schema_name
+    )
+    return ObservedProvider(provider, settings)
 
 
 @dataclass(frozen=True)

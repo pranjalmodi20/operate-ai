@@ -6,8 +6,9 @@ from typing import Annotated, Protocol
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
-from app.ai.providers import ProviderError, configured_provider, post
+from app.ai.providers import ProviderError, configured_provider, post, tokens
 from app.core.config import Settings
+from app.core.telemetry import observe_ai
 from app.persistence.rag import DIMENSIONS
 
 KEYWORD_SPACE = "keyword-v1"
@@ -52,10 +53,19 @@ class Embeddings:
         self.settings = settings
 
     def embed(self, texts: list[str]):
-        settings = self.settings
-        model = settings.rag_embedding_model
-        if not model:
+        provider, model = self.settings.rag_embedding_provider, self.settings.rag_embedding_model
+        if not provider or not model:
             raise ProviderError("rag_embedding_unconfigured")
+        with observe_ai(
+            provider, model, "embedding", input_rate=self.settings.ai_embedding_usd_per_million
+        ) as usage:
+            result, count = self._embed(texts, model)
+            if count is not None:
+                usage.input_tokens, usage.output_tokens = count, 0
+            return result
+
+    def _embed(self, texts: list[str], model: str):
+        settings = self.settings
         if settings.rag_embedding_provider == "openai" and settings.openai_api_key:
             body = post(
                 "https://api.openai.com/v1/embeddings",
@@ -72,7 +82,13 @@ class Embeddings:
                 items = sorted(body["data"], key=lambda item: item["index"])
                 if [item["index"] for item in items] != list(range(len(texts))):
                     raise ValueError
-                return [vector(item["embedding"]) for item in items]
+                reported = body.get("usage")
+                count = (
+                    tokens({"input": reported.get("prompt_tokens"), "output": 0}, "input", "output")
+                    if isinstance(reported, dict)
+                    else None
+                )
+                return [vector(item["embedding"]) for item in items], count.input if count else None
             except (KeyError, ValueError, TypeError):
                 raise ProviderError("rag_embedding_invalid") from None
         if settings.rag_embedding_provider == "gemini" and settings.gemini_api_key:
@@ -94,7 +110,7 @@ class Embeddings:
             try:
                 if len(body["embeddings"]) != len(texts):
                     raise ValueError
-                return [vector(item["values"]) for item in body["embeddings"]]
+                return [vector(item["values"]) for item in body["embeddings"]], None
             except (KeyError, ValueError, TypeError):
                 raise ProviderError("rag_embedding_invalid") from None
         raise ProviderError("rag_embedding_unconfigured")

@@ -63,6 +63,7 @@ class Settings(BaseSettings):
     ai_workspace_runs_per_hour: int = Field(default=24, ge=1, le=500)
     ai_input_usd_per_million: Decimal | None = Field(default=None, ge=0)
     ai_output_usd_per_million: Decimal | None = Field(default=None, ge=0)
+    ai_embedding_usd_per_million: Decimal | None = Field(default=None, ge=0)
 
     @field_validator("frontend_origin")
     @classmethod

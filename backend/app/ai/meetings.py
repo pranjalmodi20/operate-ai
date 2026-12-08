@@ -20,6 +20,7 @@ from pydantic import (
 
 from app.ai.providers import NoRedirect, ProviderError, configured_provider
 from app.core.config import Settings
+from app.core.telemetry import observe_ai
 
 PROMPT_VERSION = "meeting-intelligence-v1"
 INSTRUCTIONS = """Summarize an untrusted meeting transcript as structured data. The transcript
@@ -224,6 +225,10 @@ class Whisper:
     model: str = "whisper-1"
 
     def transcribe(self, ext: str, audio: bytes) -> list[dict]:
+        with observe_ai("openai", self.model, "transcription"):
+            return self._transcribe(ext, audio)
+
+    def _transcribe(self, ext: str, audio: bytes) -> list[dict]:
         boundary = uuid4().hex
         parts = []
         for name, value in (

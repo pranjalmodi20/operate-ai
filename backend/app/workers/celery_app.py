@@ -10,9 +10,12 @@ from app.persistence.document_storage import get_store
 from app.persistence.identity import utcnow
 from app.workers import agents, documents, integrations, meetings, monitoring, predictions, rag
 from app.workers.outbox import drain
+from app.workers.telemetry import configure_worker_telemetry
 
 settings = Settings()
 app = Celery("operate_ai", broker=settings.redis_url.get_secret_value())
+if settings.app_env == "production":
+    configure_worker_telemetry(settings.log_level)
 app.conf.update(
     task_serializer="json",
     accept_content=["json"],
@@ -20,6 +23,7 @@ app.conf.update(
     task_acks_late=True,
     task_reject_on_worker_lost=True,
     broker_connection_retry_on_startup=True,
+    broker_transport_options={"visibility_timeout": 900, "socket_connect_timeout": 3},
     worker_prefetch_multiplier=1,
     beat_schedule={
         "drain-document-processing-jobs": {
@@ -67,7 +71,8 @@ app.conf.update(
 
 
 def runtime_engine(url: str):
-    return create_database_engine(url, require_rls=settings.app_env == "production")
+    production = settings.app_env == "production"
+    return create_database_engine(url, require_rls=production, forbid_approval_decisions=production)
 
 
 @lru_cache

@@ -1,7 +1,11 @@
+import os
+import subprocess
+import sys
 from uuid import UUID
 
 import pytest
-from sqlalchemy import select, text, update
+from fastapi.testclient import TestClient
+from sqlalchemy import event, select, text, update
 from sqlalchemy.orm import Session
 from test_approvals import detail
 from test_approvals import review_setup as review_setup
@@ -11,6 +15,7 @@ from test_workspaces import runtime_database as runtime_database
 
 from app.ai import agents as graph
 from app.domain.agents import Services
+from app.main import create_app
 from app.persistence.agents import AgentJob
 from app.persistence.database import create_database_engine
 from app.persistence.identity import utcnow
@@ -354,3 +359,71 @@ def test_meeting_agent_waits_for_existing_analysis(review_setup):
     assert finished["result"]["meeting_id"] == meeting["id"]
     assert finished["tools"][0]["tool"] == "meeting_intelligence"
     assert "1 action items" in finished["result"]["summary"]
+
+
+def test_pending_approval_survives_api_and_worker_process_restart(review_setup, runtime_database):
+    owner, manager, _, _, org, _, project, path, _, admin, business = review_setup
+    _, _, role = runtime_database
+    settings = owner.app.state.settings
+    base = f"{BASE}/{org['id']}/agents"
+    assert write(owner, path + "/tasks", {"title": "Check launch capacity"}).status_code == 201
+    run = launch(owner, base, workflow="risk", project_id=project["id"], request_approval=True)
+    assert worker.process_one(business, admin, settings)
+    waiting = owner.get(route_path(base, run)).json()
+    assert waiting["status"] == "waiting_approval"
+    approval_url = f"{BASE}/{org['id']}/approvals/{waiting['approval_id']}"
+
+    with TestClient(create_app(settings)) as restarted_manager:
+        restarted_manager.cookies.update(manager.cookies)
+
+        @event.listens_for(restarted_manager.app.state.database_engine, "connect")
+        def scope_login(connection, _):
+            connection.execute(f"SET ROLE {role}")
+            connection.commit()
+
+        approval = detail(restarted_manager, approval_url)
+        assert approval["status"] == "pending"
+        wake(admin, run)
+        assert worker.process_one(business, admin, settings)
+        assert len(owner.get(path + "/tasks").json()["items"]) == 1
+        response = write(
+            restarted_manager,
+            approval_url + "/approve",
+            {"digest": approval["revision"]["digest"]},
+        )
+        assert response.status_code == 200
+        assert response.json()["execution"]["status"] == "not_started"
+
+    wake(admin, run)
+    program = """
+import os
+
+from sqlalchemy import event
+from psycopg.sql import SQL, Identifier
+
+from app.core.config import Settings
+from app.persistence.database import create_database_engine
+from app.workers.agents import process_one
+
+settings = Settings(_env_file=None, app_env="test", database_url=os.environ["TEST_DATABASE_URL"])
+url = settings.database_url.get_secret_value()
+business = create_database_engine(url)
+control = create_database_engine(url)
+
+@event.listens_for(business, "connect")
+def scope_login(connection, _):
+    connection.execute(SQL("SET ROLE {}").format(Identifier(os.environ["FIXTURE_DATABASE_ROLE"])))
+    connection.commit()
+
+assert process_one(business, control, settings)
+"""
+    subprocess.run(
+        [sys.executable, "-c", program],
+        env={**os.environ, "FIXTURE_DATABASE_ROLE": role},
+        check=True,
+        timeout=20,
+    )
+    finished = owner.get(route_path(base, run)).json()
+    assert finished["status"] == "completed", finished
+    assert finished["execution"]["status"] == "executed"
+    assert len(owner.get(path + "/tasks").json()["items"]) == 2

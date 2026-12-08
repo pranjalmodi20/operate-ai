@@ -66,7 +66,13 @@ def create_app(
             await application.state.chat_hub.close()
             engine.dispose()
 
-    application = FastAPI(title="Operate AI", version="0.1.0", lifespan=lifespan)
+    production = config.app_env == "production"
+    application = FastAPI(
+        title="Operate AI",
+        version="0.1.0",
+        lifespan=lifespan,
+        openapi_url=None if production else "/openapi.json",
+    )
     application.state.browser_auth = BrowserAuth(config)
     application.state.settings = config
     application.state.planning_provider = planning_provider

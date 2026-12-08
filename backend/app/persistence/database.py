@@ -28,7 +28,21 @@ def check_runtime_role(connection, _record):
         raise UnsafeRuntimeRole("Configure a restricted PostgreSQL runtime role.")
 
 
-def create_database_engine(database_url: str, *, require_rls: bool = False) -> Engine:
+def check_worker_role(connection, _record):
+    with connection.cursor() as cursor:
+        cursor.execute("""
+            SELECT has_any_column_privilege('public.approval_decisions', 'INSERT,UPDATE')
+                OR has_table_privilege('public.approval_decisions', 'DELETE,TRUNCATE')
+        """)
+        allowed_to_decide = cursor.fetchone()[0]
+    connection.rollback()
+    if allowed_to_decide:
+        raise UnsafeRuntimeRole("Worker roles must have read-only access to reviewer decisions.")
+
+
+def create_database_engine(
+    database_url: str, *, require_rls: bool = False, forbid_approval_decisions: bool = False
+) -> Engine:
     engine = create_engine(
         database_url,
         pool_pre_ping=True,
@@ -38,6 +52,8 @@ def create_database_engine(database_url: str, *, require_rls: bool = False) -> E
     )
     if require_rls:
         event.listen(engine, "connect", check_runtime_role)
+    if forbid_approval_decisions:
+        event.listen(engine, "connect", check_worker_role)
     return engine
 
 

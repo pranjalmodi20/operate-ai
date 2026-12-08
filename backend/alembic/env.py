@@ -1,4 +1,4 @@
-from sqlalchemy import create_engine
+from sqlalchemy import create_engine, text
 from sqlalchemy.dialects.postgresql.base import ischema_names
 from sqlalchemy.pool import NullPool
 
@@ -25,7 +25,12 @@ if context.is_offline_mode():
 else:
     engine = create_engine(database_url, poolclass=NullPool, hide_parameters=True)
     try:
-        with engine.connect() as connection:
+        with engine.begin() as connection:
+            if settings.app_env == "production":
+                connection.execute(text("SET LOCAL lock_timeout = '5s'"))
+                locked = connection.scalar(text("SELECT pg_try_advisory_xact_lock(1827029425)"))
+                if not locked:
+                    raise RuntimeError("Another Operate AI migration is active.")
             context.configure(connection=connection, target_metadata=target_metadata)
             with context.begin_transaction():
                 context.run_migrations()
