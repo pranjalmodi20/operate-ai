@@ -506,6 +506,28 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 - Provision separate managed staging and production services, certificates, registry access, runtime roles, and securely injected secrets. Configure SMTP and any enabled AI and GitHub providers, the production log collector and alerts, and provider-side spending controls.
 - Run the container builds and GitHub workflows in a Docker-enabled runner. This workstation has no Docker runtime. No images were published, paid resources provisioned, or external services deployed. Complete a staging deployment and recovery drill with the actual managed services before public use.
 
+## Neon compatibility · 0017_integrations
+
+### Implemented
+
+- Inspected the archived backend at `debea9c890188bcd5b2479aa34ae0e7134459529`. The working checkout is at `ec682cf` and includes migration `0018_rag_source_index` and the later deployment package. The compatibility run used the archived backend. Existing checkout changes and the untracked root lockfile were preserved.
+- Added the [Neon ACL manifest and compatibility suite](../deploy/neon/README.md). The manifest enumerates API and optional worker grants, trigger dependencies and RLS lookup dependencies. The API manifest uses explicit per-relation grants with narrower column grants where required for authentication, append-only audit inserts and intelligence status.
+- Verified PostgreSQL 17.12, pgvector 0.8.7 and database head `0017_integrations` through the connected Neon tool. Applied the missing API privileges in guarded transactions on `br-gentle-moon-bi4x2ytc`. The optional worker and GitHub webhook blocks were rehearsed locally. All seven existing specialized Neon roles remain `NOLOGIN`.
+
+### Verification
+
+- The Neon ACL audit found zero object ownership, elevated membership, effective administrative table grants, or automatic table or sequence grants for `operate_api`. The branch retains its existing RLS and FORCE RLS settings. Direct authentication through the Neon SQL tool confirmed that both `session_user` and `current_user` are `operate_api`. The runtime has no visible tenant rows without transaction context.
+- The API manifest and optional worker grants applied on a private PostgreSQL 17 socket using the archived Alembic head. A local worker rehearsal passed extraction and purge as `operate_document_worker`, and intelligence outbox and prediction capture as `operate_intelligence_worker`.
+- The final local compatibility API suite passed all 24 tests as the restricted `operate_api` login. The local disposable database was removed after verification.
+- Ruff lint, Ruff format check and Python compilation passed for the archived application, migrations and tests. No backend static type checker is configured at the selected revision. The frontend was outside this phase.
+- The initial hosted preflight rejected the supplied connection file before connecting because its username differed from `operate_api`. With the corrected private URL, `pytest tests/test_neon_compat.py -vv --tb=short --show-capture=no` ran the first 24 cases over direct verified TLS as `operate_api`, with 24 passed and 0 failed in 557.05 seconds. A second run using `-k transaction_context_clears` passed both commit and rollback cases in 5.85 seconds.
+- Hosted checks covered registration, login, password reset, session rotation, expiry and replay, CSRF, invitation redemption, organization policy, project visibility and ownership, tasks and attachments, cross-tenant reads and writes, append-only audit, approval execution, document access, chat, synthetic planning, and the assistant, meetings, monitoring and integration status APIs.
+- The final Neon ACL comparison found all 205 manifest entries satisfied and zero unexpected or grantable relation ACLs for the runtime role. The API test transactions rolled back. A post-run migrator catalog check found zero rows across all 76 public application tables, and the hosted suite's temporary fixture directories were removed.
+
+### Remaining work
+
+- Hosted worker and broker operation, real provider traffic, the GitHub webhook, and independent pooled connections remain unverified. This phase stopped before production provisioning or deployment.
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.
