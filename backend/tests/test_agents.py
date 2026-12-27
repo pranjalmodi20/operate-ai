@@ -9,7 +9,7 @@ from sqlalchemy import event, select, text, update
 from sqlalchemy.orm import Session
 from test_approvals import detail
 from test_approvals import review_setup as review_setup
-from test_workspaces import BASE, write
+from test_workspaces import BASE, create_test_login, write
 from test_workspaces import actors as actors
 from test_workspaces import runtime_database as runtime_database
 
@@ -43,7 +43,7 @@ def wake(admin, run):
 def restricted_control(review_setup):
     admin = review_setup[-2]
     with admin.begin() as conn:
-        conn.execute(text("CREATE ROLE operate_agent_control LOGIN NOSUPERUSER NOBYPASSRLS"))
+        url = create_test_login(conn, "operate_agent_control")
         conn.execute(
             text("GRANT USAGE ON SCHEMA public, agent_checkpoints TO operate_agent_control")
         )
@@ -54,9 +54,7 @@ def restricted_control(review_setup):
                 "TO operate_agent_control"
             )
         )
-    engine = create_database_engine(
-        admin.url.set(username="operate_agent_control").render_as_string(hide_password=False)
-    )
+    engine = create_database_engine(url)
     try:
         yield engine
     finally:

@@ -1,9 +1,12 @@
 import os
 from datetime import timedelta
+from secrets import token_urlsafe
 from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from psycopg.sql import SQL, Identifier, Literal
+from pydantic import SecretStr
 from sqlalchemy import event, text, update
 from sqlalchemy.exc import IntegrityError, ProgrammingError
 from sqlalchemy.orm import Session
@@ -20,6 +23,19 @@ from app.persistence.organizations import Invitation
 BASE = "/api/v1/workspaces"
 INBOX = "/api/v1/workspace-invitations"
 ORIGIN = "http://127.0.0.1:3000"
+
+
+def create_test_login(conn, role):
+    password = token_urlsafe(32)
+    with conn.connection.driver_connection.cursor() as cursor:
+        cursor.execute(
+            SQL("CREATE ROLE {} LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD {}").format(
+                Identifier(role), Literal(password)
+            )
+        )
+    return conn.engine.url.set(username=role, password=password).render_as_string(
+        hide_password=False
+    )
 
 
 @pytest.fixture(scope="module")
@@ -53,8 +69,11 @@ def actors(runtime_database, monkeypatch):
         "deliver_workspace_invitation",
         lambda _settings, email, name, token: deliveries.update({(email, name): token}),
     )
-    app = create_app(Settings(_env_file=None, app_env="test", database_url=url))
-    with TestClient(app):
+    settings = Settings(_env_file=None, app_env="test", database_url=url)
+    if redis_url := os.getenv("TEST_CHAT_REDIS_URL"):
+        settings.redis_url = SecretStr(redis_url)
+    app = create_app(settings)
+    with TestClient(app) as lifespan_client:
         api_engine = app.state.database_engine
 
         @event.listens_for(api_engine, "connect")
@@ -78,6 +97,8 @@ def actors(runtime_database, monkeypatch):
                 db.flush()
                 tokens = start_session(db, user, 600, 3600)
             client = TestClient(app, client=(f"workspace-test-{uuid4().hex}", 50000))
+            # Each actor keeps its own cookies and peer address on the app's event loop.
+            client.portal = lifespan_client.portal
             client.cookies.set("operate_access", tokens.access)
             client.cookies.set("operate_refresh", tokens.refresh)
             accounts[label] = user

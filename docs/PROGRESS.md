@@ -528,6 +528,15 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 
 - Hosted worker and broker operation, real provider traffic, the GitHub webhook, and independent pooled connections remain unverified. This phase stopped before production provisioning or deployment.
 
+## Backend CI repair
+
+**Date** 2026-12-28
+
+- The Verify backend job for `4259916` passed the Alembic migration sequence and failed in pytest with 13 failed, 88 passed, and one skipped. The server logs showed that the agent-control and audit logins had no password under SCRAM authentication. Later agent tests encountered older queued jobs left after the first failed claim. The chat and retrieval tests also reused Redis connections across the per-request event loops of the actor test clients. [GitHub Actions job](https://github.com/pranjalmodi20/operate-ai/actions/runs/52155357656/job/161275659695)
+- The restricted fixture logins now use generated credentials. The actor clients share the application lifespan's event loop while retaining separate cookies and peer addresses. The fixture uses `TEST_CHAT_REDIS_URL` when provided. All changes are test-only and preserve workflow steps, production grants, RLS policies, and existing assertions.
+- On isolated PostgreSQL 17.12 using SCRAM over loopback and Redis 7.4.8, the five affected modules reproduced all 13 CI failures. After the fix, `pip check`, `ruff check .`, `ruff format --check .`, the Alembic upgrade/downgrade/re-upgrade sequence, and `alembic check` passed. The full backend suite passed 101 tests in 46.94 seconds. One optional cost-bearing provider test was skipped. The five previously successful browser and container jobs were outside this test-fixture change.
+- Reviewed the diff for secrets, verified the staging index was empty, and left the fix in the working tree for review.
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

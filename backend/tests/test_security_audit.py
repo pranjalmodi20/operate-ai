@@ -12,7 +12,7 @@ from test_meetings import QUOTE
 from test_meetings import create as create_meeting
 from test_meetings import meeting_env as meeting_env
 from test_projects import create_project
-from test_workspaces import BASE, ORIGIN, write
+from test_workspaces import BASE, ORIGIN, create_test_login, write
 from test_workspaces import actors as actors
 from test_workspaces import runtime_database as runtime_database
 
@@ -76,14 +76,12 @@ def test_production_database_role_rejects_owner_and_allows_restricted_login(runt
     _, admin, _ = runtime_database
     role = f"audit_runtime_{uuid4().hex}"
     table = f"audit_rls_{uuid4().hex}"
-    engine = create_database_engine(
-        admin.url.set(username=role).render_as_string(hide_password=False), require_rls=True
-    )
+    with admin.begin() as db:
+        url = create_test_login(db, role)
+    engine = create_database_engine(url, require_rls=True)
     unsafe = create_database_engine(
         admin.url.render_as_string(hide_password=False), require_rls=True
     )
-    with admin.begin() as db:
-        db.execute(text(f"CREATE ROLE {role} LOGIN NOSUPERUSER NOBYPASSRLS"))
     try:
         check_connection(engine)
         with pytest.raises(UnsafeRuntimeRole):
