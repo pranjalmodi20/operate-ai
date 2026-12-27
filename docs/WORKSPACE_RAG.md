@@ -2,13 +2,13 @@
 
 Open **AI Assistant** and create a private conversation in workspace or project context. The Assistant uses live database queries for supported task counts, project and task deadlines, and completion percentages. Workspace-level counts cover active projects you can access. For one project, select it when starting the conversation.
 
-Questions about unstructured knowledge use the index. Answers stream as validated exact excerpts with citations. Open a citation to preview its authorized chunk and source location. When supporting evidence is absent or invalid, the Assistant says it lacks enough information. Conversation history belongs to its author. Each question is evaluated within the conversation's selected context.
+Questions about unstructured knowledge use the index. Answers include validated exact excerpts with citations. A configured answer model can also produce a labeled synthesis when verified excerpts come from at least two distinct sources. Open the citations to check the synthesis against the source material. When supporting evidence is absent or invalid, the Assistant says it lacks enough information. Conversation history belongs to its author. Each question is evaluated within the conversation's selected context.
 
 ## Sources and access
 
 The index supports ready document text, organization and project channel messages, meeting transcripts, project and task descriptions, and task comments. Private channels require current channel membership. Direct messages are excluded from the corpus. Project context returns only sources associated with that project. Meetings and restricted documents also require their own access rules.
 
-PostgreSQL enforces workspace, project, and source-specific visibility before keyword and vector ranking. The same constraints apply to preview and history. Answers are revalidated before streaming. A history turn stores references and offsets, so a revoked or superseded chunk cannot be reconstructed from the saved turn. Structured answers in history recalculate their values under current access.
+PostgreSQL enforces workspace, project, and source-specific visibility before keyword and vector ranking. The same constraints apply to preview and history. Answers are revalidated before streaming. A history turn stores references and offsets for its excerpts and the generated synthesis when available. If any cited chunk is superseded or access is revoked, the excerpts and synthesis are withheld. A synthesis also requires continued access to every chunk supplied to the model. Structured answers in history recalculate their values under current access.
 
 ## Ingestion and embeddings
 
@@ -18,7 +18,7 @@ Configure `RAG_EMBEDDING_PROVIDER=openai` or `gemini` with `RAG_EMBEDDING_MODEL`
 
 Without an embedding provider, the worker builds a PostgreSQL keyword index. Retrieval fuses the ranks of keyword results and exact cosine-distance results when vectors are available. Both result lists are bounded and visibility is enforced inside the database query. Without an answer model, the UI labels results as matching excerpts. Enable the existing `AI_PROVIDER` and `AI_MODEL` to use evidence selection. Questions and excerpts are provider inputs. Enable private source processing only when authorized for those providers.
 
-The model selects excerpts from numbered sources and has no tools or mutation capabilities. The backend validates cited numbers and exact text against the retrieved set. The UI renders excerpts as plain text and never streams unvalidated provider tokens. This keeps source instructions from invoking tools and blocks invented text and citations. The excerpts reflect the source and should be evaluated in that context.
+The model selects excerpts from numbered sources and has no tools or mutation capabilities. The backend validates cited numbers and exact excerpt text against the retrieved set. It validates the synthesis format and checks its supporting excerpts before returning the complete response as plain text. The synthesis is model-generated prose whose interpretation users can check against the verified excerpts.
 
 ## Production worker role
 

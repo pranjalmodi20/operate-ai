@@ -22,9 +22,9 @@ CATALOG = (
 )
 
 
-def client(settings):
+def valid_callback(settings, url, provider_id):
     try:
-        callback = urlsplit(settings.github_callback_url or "")
+        callback = urlsplit(url or "")
     except ValueError:
         raise Unavailable("integration_unconfigured") from None
     valid_url = callback.scheme == "https" or (
@@ -32,14 +32,20 @@ def client(settings):
         and callback.scheme == "http"
         and callback.hostname in ("localhost", "127.0.0.1")
     )
-    if not (
+    return bool(
         valid_url
         and callback.hostname
         and not callback.username
         and not callback.password
         and not callback.query
         and not callback.fragment
-        and callback.path == "/api/v1/integrations/github/callback"
+        and callback.path == f"/api/v1/integrations/{provider_id}/callback"
+    )
+
+
+def client(settings):
+    if not (
+        valid_callback(settings, settings.github_callback_url, "github")
         and settings.github_client_id
         and settings.github_client_secret
     ):
@@ -62,12 +68,12 @@ def actor_keys(scope):
     return scope.organization.id, scope.membership.user_id
 
 
-def connection(db, scope, *, lock=False):
+def connection(db, scope, *, provider_id="github", lock=False):
     org, actor = actor_keys(scope)
     query = select(Connection).where(
         Connection.organization_id == org,
         Connection.user_id == actor,
-        Connection.provider == "github",
+        Connection.provider == provider_id,
     )
     return db.scalar(query.with_for_update() if lock else query)
 
@@ -97,13 +103,13 @@ def digest(value):
     return hashlib.sha256(value.encode()).hexdigest()
 
 
-def start(db, scope, settings, provider):
+def start(db, scope, settings, provider, *, provider_id="github"):
     org, actor = actor_keys(scope)
     now = utcnow()
     db.execute(
         delete(OAuthAttempt).where(
             OAuthAttempt.user_id == actor,
-            OAuthAttempt.provider == "github",
+            OAuthAttempt.provider == provider_id,
             (OAuthAttempt.expires_at <= now) | (OAuthAttempt.organization_id == org),
         )
     )
@@ -114,8 +120,10 @@ def start(db, scope, settings, provider):
             state_hash=key,
             organization_id=org,
             user_id=actor,
-            provider="github",
-            verifier=credentials.seal(settings, f"github:state:{key}:{org}:{actor}", verifier),
+            provider=provider_id,
+            verifier=credentials.seal(
+                settings, f"{provider_id}:state:{key}:{org}:{actor}", verifier
+            ),
             expires_at=now + timedelta(minutes=10),
         )
     )
@@ -123,7 +131,7 @@ def start(db, scope, settings, provider):
     return provider.authorization_url(state, verifier)
 
 
-def consume(db, actor, state, settings):
+def consume(db, actor, state, settings, *, provider_id="github"):
     key = digest(state)
     attempt = db.execute(
         delete(OAuthAttempt)
@@ -131,20 +139,22 @@ def consume(db, actor, state, settings):
             OAuthAttempt.state_hash == key,
             OAuthAttempt.user_id == actor.id,
             OAuthAttempt.expires_at > utcnow(),
-            OAuthAttempt.provider == "github",
+            OAuthAttempt.provider == provider_id,
         )
         .returning(OAuthAttempt.organization_id, OAuthAttempt.verifier)
     ).one_or_none()
     if attempt is None:
-        raise IdentityError(400, "oauth_invalid_state", "Start a new GitHub authorization.")
+        raise IdentityError(400, "oauth_invalid_state", "Start a new authorization.")
     org, protected = attempt
-    verifier = credentials.unseal(settings, f"github:state:{key}:{org}:{actor.id}", protected)
+    verifier = credentials.unseal(
+        settings, f"{provider_id}:state:{key}:{org}:{actor.id}", protected
+    )
     db.commit()
     return org, verifier
 
 
 def context(row):
-    return f"github:credential:{row.organization_id}:{row.user_id}:{row.id}"
+    return f"{row.provider}:credential:{row.organization_id}:{row.user_id}:{row.id}"
 
 
 def store_tokens(row, token, settings):
@@ -158,7 +168,11 @@ def connect(db, scope, settings, provider, code, verifier):
     id, label = provider.account(token.access_token)
     if not any(provider.installations(token.access_token)):
         raise Unavailable("installation_required")
-    row = connection(db, scope, lock=True)
+    return save_connection(db, scope, settings, "github", str(id), label, PERMISSIONS, token)
+
+
+def save_connection(db, scope, settings, provider_id, id, label, permissions, token):
+    row = connection(db, scope, provider_id=provider_id, lock=True)
     org, actor = actor_keys(scope)
     if row and row.account_id != id:
         db.delete(row)
@@ -166,12 +180,13 @@ def connect(db, scope, settings, provider, code, verifier):
         row = None
     if row is None:
         row = Connection(
-            id=uuid4(), organization_id=org, user_id=actor, provider="github", account_id=id
+            id=uuid4(), organization_id=org, user_id=actor, provider=provider_id, account_id=id
         )
         db.add(row)
     row.account_label = label
-    row.scopes = PERMISSIONS
+    row.scopes = permissions
     store_tokens(row, token, settings)
+    organizations.audit(db, org, actor, "integration.connected", row.id)
     db.commit()
 
 

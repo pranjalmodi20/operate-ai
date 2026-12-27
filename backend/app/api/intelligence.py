@@ -143,6 +143,7 @@ class TaskPrediction(BaseModel):
     deadline_at: WireTime | None
     delay_probability: Annotated[float, Field(ge=0, le=1)] | None
     rule_flag: bool | None
+    rule_reasons: list[str]
     explanations: list[FeatureExplanation]
 
 
@@ -182,6 +183,7 @@ def prediction_view(item, now, model, version):
         "deadline_at": item.deadline_at,
         "delay_probability": probability,
         "rule_flag": item.rule_flag,
+        "rule_reasons": item.rule_reasons,
         "explanations": artifacts.explanations(model, item.features, probability) if model else [],
     }
 
@@ -224,5 +226,6 @@ def task_prediction(task_id: UUID, db: Database, scope: ReadProject, request: Re
         "deadline_at": None,
         "delay_probability": None,
         "rule_flag": None,
+        "rule_reasons": [],
         "explanations": [],
     }

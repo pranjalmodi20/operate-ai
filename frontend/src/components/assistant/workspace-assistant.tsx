@@ -290,9 +290,10 @@ function Conversation({
         await consumeStream(response, (event) => {
           if (event.type === "status") setStatus(event.message);
           if (event.type === "part") {
-            const { kind, text, citation } = event;
+            const { kind, text, citation, generated } = event;
             setPending(
-              (turn) => turn && { ...turn, kind, parts: [...turn.parts, { text, citation }] },
+              (turn) =>
+                turn && { ...turn, kind, parts: [...turn.parts, { text, citation, generated }] },
             );
           }
           if (event.type === "done") {
@@ -436,6 +437,11 @@ function Response({ turn, onSource }: { turn: Turn; onSource: (value: Citation) 
           )}
           {turn.parts.map((part, index) => (
             <div key={index} className="grid gap-1">
+              {part.generated && (
+                <p className="text-xs font-semibold text-muted-foreground">
+                  AI synthesis · check against the excerpts below
+                </p>
+              )}
               <p className="wrap-anywhere whitespace-pre-wrap">{part.text}</p>
               {part.citation && (
                 <Button

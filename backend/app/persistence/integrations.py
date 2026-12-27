@@ -29,7 +29,7 @@ class Connection(Base):
     )
     user_id: Mapped[UUID] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
     provider: Mapped[str]
-    account_id: Mapped[int] = mapped_column(BigInteger)
+    account_id: Mapped[str]
     account_label: Mapped[str]
     credentials: Mapped[bytes] = mapped_column(LargeBinary)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

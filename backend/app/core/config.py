@@ -39,6 +39,13 @@ class Settings(BaseSettings):
     github_client_secret: SecretStr | None = None
     github_webhook_secret: SecretStr | None = None
     github_callback_url: str | None = None
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    google_drive_callback_url: str | None = None
+    google_calendar_callback_url: str | None = None
+    slack_client_id: str | None = None
+    slack_client_secret: SecretStr | None = None
+    slack_callback_url: str | None = None
     redis_url: SecretStr = SecretStr("redis://127.0.0.1:6379/0")
     cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
     frontend_origin: str = "http://127.0.0.1:3000"

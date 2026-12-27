@@ -227,26 +227,46 @@ def exact(db, scope, project, mode):
             return [f"{label} · {total} tasks, {done} complete."]
 
 
-def select_result(settings, question, evidence, provider=None):
+def select_result(settings, question, evidence, provider=None, *, include_synthesis=False):
     if not evidence:
         return {"kind": "insufficient"}
+    synthesis = None
     if provider is None and not settings.ai_provider:
         # Lexical/vector search works in development without an answer model.
         excerpts = [(str(row.id), row.content[:350]) for row in evidence[:3]]
         kind = "matches"
     else:
-        excerpts = ai.select_excerpts(settings, question, evidence, provider)
+        excerpts, synthesis = ai.select_excerpts(
+            settings, question, evidence, provider, include_synthesis=include_synthesis
+        )
         kind = "answer"
-    excerpts = [(id, quote) for id, quote in excerpts if not ai.INJECTION.search(quote)]
-    if not excerpts:
+    verified = [(id, quote) for id, quote in excerpts if not ai.INJECTION.search(quote)]
+    if not verified:
         return {"kind": "insufficient"}
     by_id = {str(row.id): row.content for row in evidence}
-    return {
+    result = {
         "kind": kind,
         "spans": [
             {"id": id, "start": by_id[id].index(quote), "length": len(quote)}
-            for id, quote in excerpts
+            for id, quote in verified
         ],
+    }
+    if (
+        include_synthesis
+        and synthesis
+        and excerpts == verified
+        and not ai.INJECTION.search(synthesis)
+    ):
+        sources = {str(row.id): (row.source_type, row.source_id) for row in evidence}
+        if len({sources[id] for id, _ in verified}) >= 2:
+            result["synthesis"] = synthesis
+            result["synthesis_sources"] = list(sources)
+    return result
+
+
+def result_source_ids(result):
+    return {UUID(span["id"]) for span in result.get("spans", [])} | {
+        UUID(id) for id in result.get("synthesis_sources", [])
     }
 
 
@@ -259,9 +279,9 @@ def materialize(db, scope, project, settings, result, sources=None):
     if kind in ("answer", "matches"):
         spans = result["spans"]
         if sources is None:
-            sources = previews(db, scope, project, settings, [UUID(span["id"]) for span in spans])
+            sources = previews(db, scope, project, settings, list(result_source_ids(result)))
         if all(span["id"] in sources for span in spans):
-            return kind, [
+            parts = [
                 {
                     "text": sources[span["id"]].content[
                         span["start"] : span["start"] + span["length"]
@@ -270,5 +290,8 @@ def materialize(db, scope, project, settings, result, sources=None):
                 }
                 for span in spans
             ]
+            if result.get("synthesis") and all(id in sources for id in result["synthesis_sources"]):
+                parts.insert(0, {"text": result["synthesis"], "citation": None, "generated": True})
+            return kind, parts
         return "withdrawn", [{"text": WITHDRAWN, "citation": None}]
     return kind, [{"text": DISABLED if kind == "disabled" else INSUFFICIENT, "citation": None}]

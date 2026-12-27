@@ -1,11 +1,13 @@
 import os
-from unittest.mock import Mock
+from unittest.mock import MagicMock, Mock
 
 import pytest
 from fastapi.testclient import TestClient
+from redis.exceptions import ConnectionError
 from sqlalchemy.exc import OperationalError
 
 from app.api import health
+from app.core.background_health import HEARTBEAT_KEY
 from app.core.config import Settings
 from app.main import create_app
 
@@ -53,6 +55,29 @@ def test_database_health_runs_the_connectivity_probe(monkeypatch):
 
     assert response.status_code == 200
     assert response.json() == {"service": "database", "status": "ok"}
+
+
+@pytest.mark.parametrize(
+    ("exists", "error", "code", "redis_status", "worker_status"),
+    [
+        (1, None, 200, "ok", "ok"),
+        (0, None, 503, "ok", "stale"),
+        (0, ConnectionError("private connection details"), 503, "unavailable", "unknown"),
+    ],
+)
+def test_background_health(monkeypatch, exists, error, code, redis_status, worker_status):
+    store = MagicMock()
+    redis = store.__enter__.return_value
+    redis.exists.return_value = exists
+    redis.exists.side_effect = error
+    monkeypatch.setattr(health, "heartbeat_store", Mock(return_value=store))
+    with TestClient(app_for_test()) as client:
+        response = client.get("/api/v1/health/background")
+        assert client.get("/api/v1/health").status_code == 200
+
+    redis.exists.assert_called_once_with(HEARTBEAT_KEY)
+    assert response.status_code == code
+    assert response.json() == {"redis": redis_status, "scheduled_worker": worker_status}
 
 
 def test_database_failure_returns_safe_503_and_keeps_liveness(monkeypatch):

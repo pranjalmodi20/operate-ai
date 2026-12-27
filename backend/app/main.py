@@ -35,6 +35,7 @@ from app.api.planning import router as planning_router
 from app.api.projects import router as project_router
 from app.api.rag import router as rag_router
 from app.api.request_limits import RequestBodyLimit
+from app.api.search import router as search_router
 from app.api.tasks import router as task_router
 from app.core.config import Settings
 from app.core.logging import configure_logging, logger
@@ -97,6 +98,7 @@ def create_app(
     application.include_router(document_router)
     application.include_router(meeting_router)
     application.include_router(rag_router)
+    application.include_router(search_router)
     application.include_router(agent_router)
     application.include_router(socket_router)
 

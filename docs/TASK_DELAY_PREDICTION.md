@@ -1,6 +1,6 @@
 # Task delay prediction
 
-In **AI Insights**, choose a project and open **Task delay predictions**. The panel covers open tasks due on the current workspace date or during the following seven calendar days. It shows the calculation time and either a model probability with supporting factors or the existing rule flag. Completed tasks, archived projects, past deadlines, and tasks without an in-window deadline have no estimate.
+In **AI Insights**, choose a project and open **Task delay predictions**. The panel covers open tasks due on the current workspace date or during the following seven calendar days. It shows the calculation time and the applicable schedule risk signals, including when the workspace has only rule-based results. Workspaces with a qualified model also see a probability with supporting factors. Completed tasks, archived projects, past deadlines, and tasks without an in-window deadline have no estimate.
 
 ## Target and feature history
 

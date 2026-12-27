@@ -47,14 +47,20 @@ function useRefreshTick() {
   return tick;
 }
 
-export function DocumentLibrary({ initialCollection }: { initialCollection: string }) {
+export function DocumentLibrary({
+  initialCollection,
+  initialDocument,
+}: {
+  initialCollection: string;
+  initialDocument?: string;
+}) {
   const { workspace } = useWorkspace();
   const [q, setQuery] = useState("");
   const [collection, setCollection] = useState(initialCollection);
   const [kind, setKind] = useState("");
   const [status, setStatus] = useState("");
   const [cursor, setCursor] = useState<string>();
-  const [selected, setSelected] = useState<string>();
+  const [selected, setSelected] = useState(initialDocument);
   const [upload, setUpload] = useState(false);
   const [notice, setNotice] = useState("");
   const tick = useRefreshTick();

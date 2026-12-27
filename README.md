@@ -6,7 +6,9 @@ Operate AI is a multi-tenant workspace for teams. The current application includ
 
 Use Node.js 22.13 or newer in the Node.js 22 series, npm, Python 3.13, and Docker with the Compose plugin.
 
-From the repository root, prepare the local environment and start PostgreSQL.
+Start Docker Desktop, then run `bash scripts/dev.sh` from the repository root. The script fills in missing local configuration, starts PostgreSQL, Redis and Mailpit, installs dependencies, applies migrations, and runs the frontend, API, Celery worker and scheduler. Open `http://127.0.0.1:3000`. Stop any existing local API, frontend or Celery processes for this checkout before starting the script. Use Ctrl+C to stop its application processes. The Docker services stay available.
+
+For manual setup, prepare the local environment and start PostgreSQL.
 
 ```sh
 cp .env.example .env
@@ -59,11 +61,17 @@ For a deployed environment, set `APP_ENV=production`, an HTTPS `FRONTEND_ORIGIN`
 | --- | --- |
 | `GET /api/v1/health` | Returns HTTP 200 when FastAPI can serve requests. |
 | `GET /api/v1/health/db` | Runs `SELECT 1` through SQLAlchemy. Returns HTTP 200 on success and HTTP 503 if the database check fails. |
+| `GET /api/v1/health/background` | Returns HTTP 200 after a recent Beat-scheduled task reaches a worker. Returns HTTP 503 if Redis is unavailable or the heartbeat is missing or expired. |
 
 ```sh
 curl -fsS http://127.0.0.1:8000/api/v1/health
 curl -fsS http://127.0.0.1:8000/api/v1/health/db
+curl -fsS http://127.0.0.1:8000/api/v1/health/background
 ```
+
+Beat publishes a heartbeat task every 15 seconds. Workers record it in Redis for two minutes. Give Beat and the worker time to run the first task after startup. If the heartbeat becomes stale, check that Beat is running, workers consume its queue, and pending jobs can finish. Combine this endpoint with the database check and feature-level job monitoring. Deployments that share one Redis server use a separate Redis database per Operate AI environment.
+
+Before a release, rehearse restoring PostgreSQL into an isolated database with the same pgvector support. Restore the corresponding private document objects, model artifacts and operator-managed integration encryption key for deployments that use them. Confirm the runtime roles can sign in, enforce workspace boundaries, open an authorized document, and resume a queued job before switching traffic. Record elapsed recovery time and restore-point age against the deployment's recovery targets.
 
 Set `NEXT_PUBLIC_API_BASE_URL` to the browser-facing API base before starting Next.js or building for deployment. Use `/` for same-origin requests when a reverse proxy routes `/api/v1` to FastAPI. The backend allows the explicit JSON array in `CORS_ORIGINS` when `APP_ENV=development`. In other environments, use same-origin routing.
 
@@ -125,7 +133,7 @@ In **AI Insights**, choose a project and open **Monitoring settings**. Enable an
 
 ## External integrations
 
-Open **Integrations** in a workspace to authorize a configured GitHub App, map repositories, and review synchronized pull requests. GitHub access is verified under the connecting user. Google Drive, Google Calendar and Slack are shown as upcoming. [GitHub App setup and operations](docs/EXTERNAL_INTEGRATIONS.md)
+Open **Integrations** in a workspace to map authorized GitHub repositories and review synchronized pull requests, or connect Google Drive, Google Calendar and Slack for private previews. Each connector uses the connecting user's provider access. [Connector setup and operations](docs/EXTERNAL_INTEGRATIONS.md)
 
 ## Development checks
 

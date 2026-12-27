@@ -3,8 +3,14 @@ import { WorkspaceIntegrations } from "@/components/workspaces/workspace-integra
 export default async function IntegrationsPage({
   searchParams,
 }: {
-  searchParams: Promise<{ github?: string | string[] }>;
+  searchParams: Promise<{ github?: string; provider?: string; result?: string }>;
 }) {
-  const { github } = await searchParams;
-  return <WorkspaceIntegrations outcome={typeof github === "string" ? github : undefined} />;
+  const { github, provider, result } = await searchParams;
+  return (
+    <WorkspaceIntegrations
+      outcome={typeof github === "string" ? github : undefined}
+      externalOutcome={typeof result === "string" ? result : undefined}
+      externalProvider={typeof provider === "string" ? provider : undefined}
+    />
+  );
 }

@@ -11,7 +11,9 @@ from app.api.organizations import Actor, ReadScope, WriteScope
 from app.core.logging import logger
 from app.domain import integrations, organizations
 from app.domain.identity import IdentityError
+from app.integrations import credentials
 from app.integrations.github import Id, Unavailable, verify_signature
+from app.integrations.read_only import Connector, ProviderId
 from app.persistence.identity import utcnow
 from app.persistence.integrations import OAuthAttempt, Source
 
@@ -34,25 +36,27 @@ def adapter(request):
 
 @router.get(root)
 def overview(db: Database, scope: ReadScope, request: Request):
-    row = integrations.connection(db, scope)
-    try:
-        adapter(request)
-        configured = True
-    except Unavailable:
-        configured = False
-    catalog = [
-        {
-            "provider": id,
-            "label": label,
-            "status": ((row.status if row else "disconnected") if configured else "unconfigured")
-            if id == "github"
-            else "upcoming",
-            "account": row.account_label if id == "github" and row else None,
-            "scopes": row.scopes if id == "github" and row else {},
-            "can_disconnect": id == "github" and row is not None,
-        }
-        for id, label in integrations.CATALOG
-    ]
+    catalog = []
+    for id, label in integrations.CATALOG:
+        row = integrations.connection(db, scope, provider_id=id)
+        try:
+            if id == "github":
+                adapter(request)
+            else:
+                read_only(request, id)
+            status = row.status if row else "disconnected"
+        except Unavailable:
+            status = "unconfigured"
+        catalog.append(
+            {
+                "provider": id,
+                "label": label,
+                "status": status,
+                "account": row.account_label if row else None,
+                "scopes": row.scopes if row else {},
+                "can_disconnect": row is not None,
+            }
+        )
     return {
         "providers": catalog,
         "mappings": [
@@ -114,26 +118,142 @@ def callback(
 
 @router.delete(root + "/github", status_code=204, dependencies=csrf_protected)
 def disconnect(db: Database, scope: WriteScope):
-    row = integrations.connection(db, scope, lock=True)
-    if row is not None:
-        db.delete(row)
+    remove_connection(db, scope, "github")
+
+
+def remove_connection(db, scope, provider_id):
+    row = integrations.connection(db, scope, provider_id=provider_id, lock=True)
     organization_id, user_id = integrations.actor_keys(scope)
+    if row is not None:
+        organizations.audit(db, organization_id, user_id, "integration.disconnected", row.id)
+        db.delete(row)
     db.execute(
         delete(OAuthAttempt).where(
             OAuthAttempt.organization_id == organization_id,
             OAuthAttempt.user_id == user_id,
-            OAuthAttempt.provider == "github",
+            OAuthAttempt.provider == provider_id,
         )
     )
     db.commit()
     if row is not None:
         logger.info(
-            "github_integration_disconnected",
+            "external_integration_disconnected",
             extra={
                 "organization_id": str(organization_id),
                 "actor_id": str(user_id),
+                "provider": provider_id,
             },
         )
+
+
+def read_only(request, provider_id):
+    settings = request.app.state.settings
+    platform = "slack" if provider_id == "slack" else "google"
+    id = getattr(settings, f"{platform}_client_id")
+    secret = getattr(settings, f"{platform}_client_secret")
+    callback_url = getattr(settings, f"{provider_id}_callback_url")
+    if not id or not secret or not integrations.valid_callback(settings, callback_url, provider_id):
+        raise Unavailable("integration_unconfigured")
+    credentials.cipher(settings)
+    return settings, Connector(provider_id, id, secret, callback_url)
+
+
+def read_only_error(exc):
+    if exc.code == "rate_limited":
+        return IdentityError(
+            429, exc.code, "The provider limited requests. Try again later.", exc.retry_after
+        )
+    if exc.code in {"reconnect_required", "access_revoked"}:
+        return IdentityError(
+            403, exc.code, "The provider did not authorize access to this content."
+        )
+    return IdentityError(
+        503, exc.code, "The provider is unavailable. Check your connection and try again."
+    )
+
+
+@router.post(root + "/{provider_id}/authorize", dependencies=csrf_protected)
+def authorize_read_only(provider_id: ProviderId, db: Database, scope: WriteScope, request: Request):
+    try:
+        settings, provider = read_only(request, provider_id)
+        return {
+            "authorize_url": integrations.start(
+                db, scope, settings, provider, provider_id=provider_id
+            )
+        }
+    except Unavailable as exc:
+        raise read_only_error(exc) from None
+
+
+@router.get("/integrations/{provider_id}/callback")
+def callback_read_only(
+    provider_id: ProviderId,
+    db: Database,
+    actor: Actor,
+    request: Request,
+    state: Annotated[str, Query(pattern=r"^[A-Za-z0-9_-]{43}$")],
+    code: Annotated[str | None, Query(min_length=1, max_length=2000)] = None,
+):
+    try:
+        settings, provider = read_only(request, provider_id)
+        org, verifier = integrations.consume(db, actor, state, settings, provider_id=provider_id)
+    except Unavailable as exc:
+        raise read_only_error(exc) from None
+    path = f"{settings.frontend_origin}/workspaces/{org}/integrations?provider={provider_id}"
+    if not code:
+        return RedirectResponse(path + "&result=denied", status_code=303)
+    organizations.identify(db, actor)
+    scope = organizations.authorize(db, actor, org, write=True)
+    try:
+        token = provider.exchange(code, verifier)
+        account, label = provider.account(token.access_token)
+        integrations.save_connection(
+            db,
+            scope,
+            settings,
+            provider_id,
+            account,
+            label,
+            {permission: "read" for permission in provider.scopes},
+            token,
+        )
+    except Unavailable as exc:
+        return RedirectResponse(path + f"&result={exc.code}", status_code=303)
+    logger.info(
+        "external_integration_connected",
+        extra={"organization_id": str(org), "actor_id": str(actor.id), "provider": provider_id},
+    )
+    return RedirectResponse(path + "&result=connected", status_code=303)
+
+
+@router.delete(root + "/{provider_id}", status_code=204, dependencies=csrf_protected)
+def disconnect_read_only(provider_id: ProviderId, db: Database, scope: WriteScope):
+    remove_connection(db, scope, provider_id)
+
+
+@router.get(root + "/{provider_id}/preview")
+def preview_read_only(
+    provider_id: ProviderId,
+    db: Database,
+    scope: ReadScope,
+    request: Request,
+    resource: Annotated[str | None, Query(min_length=1, max_length=500)] = None,
+    cursor: Annotated[str | None, Query(min_length=1, max_length=2048)] = None,
+):
+    if resource and (resource in {".", ".."} or any(c in resource for c in "/\\\x00")):
+        raise IdentityError(422, "invalid_resource", "Select a valid provider item.")
+    row = integrations.connection(db, scope, provider_id=provider_id, lock=True)
+    try:
+        settings, provider = read_only(request, provider_id)
+        token = integrations.token_for(row, settings, provider)
+        output = provider.preview(token, resource, cursor)
+    except Unavailable as exc:
+        if row and exc.code == "reconnect_required":
+            row.status = exc.code
+        db.commit()
+        raise read_only_error(exc) from None
+    db.commit()
+    return output
 
 
 @router.get(root + "/github/repositories")

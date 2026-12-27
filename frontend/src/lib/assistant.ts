@@ -10,7 +10,7 @@ export type Citation = {
   source_type: "document" | "message" | "meeting" | "project" | "task" | "comment";
   source_id: string;
 };
-export type Part = { text: string; citation: Citation | null };
+export type Part = { text: string; citation: Citation | null; generated?: boolean };
 export type Kind = "answer" | "facts" | "matches" | "insufficient" | "withdrawn" | "disabled";
 export type Turn = { id: string; question: string; kind: Kind; parts: Part[] };
 type StreamEvent =

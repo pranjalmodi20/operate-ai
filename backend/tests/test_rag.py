@@ -88,6 +88,53 @@ def ask(client, thread, question):
     return [row for row in events if row["type"] == "part"]
 
 
+def test_synthesis_requires_multiple_current_verified_sources(actors):
+    clients, accounts, _, engine, _ = actors
+    owner, member = clients["Alpha owner"], clients["New member"]
+    settings = configure(owner)
+    workspace = create(owner, "Synthesis workspace")
+    member_id = join(owner, workspace, accounts["New member"], member)
+    base = f"{BASE}/{workspace['id']}"
+    public = channel(owner, f"{base}/chat")
+    private = channel(owner, f"{base}/chat", private=True)
+    seat = f"{base}/chat/channels/{private}/members/{member_id}"
+    assert write(owner, seat, method="PATCH").status_code == 204
+    current = "The cedar plan schedules delivery on Thursday."
+    prior = "The original cedar plan scheduled delivery on Tuesday."
+    for channel_id, quote in ((public, current), (private, prior)):
+        send(owner, f"{base}/chat/channels/{channel_id}/messages", quote)
+    drain(engine, settings)
+
+    class Compare:
+        def generate(self, context, **_):
+            excerpts = [
+                {"source": source["source"], "quote": quote}
+                for source in json.loads(context)["sources"]
+                for quote in (current, prior)
+                if quote in source["text"]
+            ]
+            return Reply(
+                json.dumps(
+                    {
+                        "excerpts": excerpts,
+                        "synthesis": "Cedar delivery moved from Tuesday to Thursday.",
+                    }
+                ),
+                None,
+            )
+
+    owner.app.state.rag_provider = Compare()
+    thread = new_thread(member, f"{base}/assistant")
+    question = "How did the cedar plan change?"
+    rows = ask(member, thread, question)
+    assert rows[0]["generated"] and len(rows) == 3
+    assert all(row["citation"] for row in rows[1:])
+    assert member.get(thread).json()["items"][0]["parts"][0]["generated"]
+    assert write(owner, seat, method="DELETE").status_code == 204
+    assert member.get(thread).json()["items"][0]["kind"] == "withdrawn"
+    assert not any(row.get("generated") for row in ask(member, thread, question))
+
+
 def test_evaluation_keyword_vector_missing_and_injection(actors):
     clients, _, _, engine, _ = actors
     owner, outsider = clients["Alpha owner"], clients["Beta owner"]

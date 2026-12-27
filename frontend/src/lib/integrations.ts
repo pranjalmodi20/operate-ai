@@ -31,6 +31,8 @@ export type Preview = {
 };
 
 type Repository = { id: number; installation_id: number; full_name: string; private: boolean };
+export type ExternalResource = { id: string; label: string; description: string };
+export type ExternalPreview = { items: ExternalResource[]; next_cursor: string | null };
 
 function base(workspace: string) {
   return `${endpoint(workspace)}/integrations` as const;
@@ -43,9 +45,20 @@ function source(workspace: string, mapping: Mapping) {
 export const integrations = {
   overview: (workspace: string) =>
     read<{ providers: Provider[]; mappings: Mapping[] }>(base(workspace)),
-  connect: (workspace: string) =>
-    write<{ authorize_url: string }>(`${base(workspace)}/github/authorize`),
-  disconnect: (workspace: string) => write<void>(`${base(workspace)}/github`, undefined, "DELETE"),
+  connect: (workspace: string, provider: string) =>
+    write<{ authorize_url: string }>(
+      `${base(workspace)}/${encodeURIComponent(provider)}/authorize`,
+    ),
+  disconnect: (workspace: string, provider: string) =>
+    write<void>(`${base(workspace)}/${encodeURIComponent(provider)}`, undefined, "DELETE"),
+  externalPreview: (workspace: string, provider: string, resource?: string, cursor?: string) => {
+    const query = new URLSearchParams();
+    if (resource) query.set("resource", resource);
+    if (cursor) query.set("cursor", cursor);
+    return read<ExternalPreview>(
+      `${base(workspace)}/${encodeURIComponent(provider)}/preview?${query}`,
+    );
+  },
   repos: (workspace: string) =>
     read<{ items: Repository[] }>(`${base(workspace)}/github/repositories`),
   map: (workspace: string, project: string, repo: Repository) =>

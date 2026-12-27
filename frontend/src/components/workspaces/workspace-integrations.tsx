@@ -20,7 +20,14 @@ import {
 import { useAction, useLoad } from "@/components/workspaces/requests";
 import { useWorkspace } from "@/components/workspaces/workspace-shell";
 import { agents } from "@/lib/agents";
-import { integrations, type Mapping, type Preview } from "@/lib/integrations";
+import {
+  integrations,
+  type ExternalPreview,
+  type ExternalResource,
+  type Mapping,
+  type Preview,
+  type Provider,
+} from "@/lib/integrations";
 import { projectPath, projects } from "@/lib/projects";
 import { workspacePath } from "@/lib/workspace-navigation";
 
@@ -311,24 +318,124 @@ function SourceCard({
   );
 }
 
-export function WorkspaceIntegrations({ outcome }: { outcome?: string }) {
+const resourceLabels: Record<string, string> = {
+  google_drive: "files",
+  google_calendar: "calendars",
+  slack: "conversations",
+};
+
+function BrowseProvider({ workspace, provider }: { workspace: string; provider: Provider }) {
+  const action = useAction();
+  const [view, setView] = useState<{ resource?: ExternalResource; data: ExternalPreview }>();
+  const label = resourceLabels[provider.provider];
+  function load(resource?: ExternalResource, cursor?: string) {
+    void action.perform(async () => {
+      setView(undefined);
+      const data = await integrations.externalPreview(
+        workspace,
+        provider.provider,
+        resource?.id,
+        cursor,
+      );
+      setView({ resource, data });
+    });
+  }
+  return (
+    <section aria-label={`Private ${provider.label} preview`} className="grid gap-2 border-t pt-3">
+      <div className="flex flex-wrap gap-2">
+        <Button disabled={action.busy} onClick={() => load()}>
+          Browse {label}
+        </Button>
+        {view?.data.next_cursor && (
+          <Button
+            disabled={action.busy}
+            onClick={() => load(view.resource, view.data.next_cursor ?? undefined)}
+          >
+            Next page
+          </Button>
+        )}
+      </div>
+      {action.busy && (
+        <p role="status" className="text-sm text-muted-foreground">
+          Loading provider content…
+        </p>
+      )}
+      {action.error && <Feedback error message={action.error} />}
+      {view?.resource && (
+        <h3 className="wrap-anywhere text-sm font-semibold">{view.resource.label}</h3>
+      )}
+      {view && view.data.items.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          {view.data.next_cursor ? "No items on this page." : "No items are available."}
+        </p>
+      )}
+      {view && (
+        <ul className="grid max-h-80 gap-2 overflow-y-auto">
+          {view.data.items.map((item) => (
+            <li key={item.id} className="grid gap-1 border-b py-2 text-sm wrap-anywhere">
+              {!view.resource ? (
+                <Button
+                  className="h-auto justify-start text-left whitespace-normal"
+                  disabled={action.busy}
+                  onClick={() => load(item)}
+                >
+                  {item.label || item.id}
+                </Button>
+              ) : (
+                <span className="font-medium">{item.label}</span>
+              )}
+              {item.description && (
+                <p className="whitespace-pre-wrap text-muted-foreground">{item.description}</p>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+export function WorkspaceIntegrations({
+  outcome,
+  externalOutcome,
+  externalProvider,
+}: {
+  outcome?: string;
+  externalOutcome?: string;
+  externalProvider?: string;
+}) {
   const { workspace } = useWorkspace();
   const request = useLoad(useCallback(() => integrations.overview(workspace.id), [workspace.id]));
   const action = useAction();
   const connected = request.data?.providers.some(
     (provider) => provider.provider === "github" && provider.status === "connected",
   );
+  const externalLabel = request.data?.providers.find(
+    ({ provider }) => provider === externalProvider,
+  )?.label;
   return (
     <div className="grid min-w-0 gap-4">
       <header>
         <h1 className="text-3xl font-semibold tracking-tight">Integrations</h1>
         <p className="mt-1 text-sm text-muted-foreground">
-          Connect your GitHub account and map authorized repositories to projects.
+          Connect your accounts to browse authorized content or map GitHub repositories to projects.
         </p>
       </header>
       <LoadState request={request} title="integrations" />
       {outcome && outcome !== "connected" && (
         <Feedback error message={outcomes[outcome] ?? "GitHub authorization could not finish."} />
+      )}
+      {externalOutcome && externalLabel && (
+        <Feedback
+          error={externalOutcome !== "connected"}
+          message={
+            externalOutcome === "connected"
+              ? `${externalLabel} connected.`
+              : externalOutcome === "denied"
+                ? `${externalLabel} authorization was cancelled.`
+                : `${externalLabel} authorization could not finish. Check the requested read permissions and try again.`
+          }
+        />
       )}
       {action.error && <Feedback error message={action.error} />}
       <div className="grid gap-3 sm:grid-cols-2">
@@ -343,56 +450,59 @@ export function WorkspaceIntegrations({ outcome }: { outcome?: string }) {
                 {label(provider.status)}
               </Badge>
             </div>
-            {provider.account && (
-              <p className="wrap-anywhere text-sm">GitHub account {provider.account}</p>
-            )}
+            {provider.account && <p className="wrap-anywhere text-sm">{provider.account}</p>}
             {Object.keys(provider.scopes).length > 0 && (
               <ul
                 className="grid gap-1 text-xs text-muted-foreground"
                 aria-label="Authorized scopes"
               >
                 {Object.entries(provider.scopes).map(([scope, permission]) => (
-                  <li key={scope}>
+                  <li key={scope} className="wrap-anywhere">
                     {label(scope)} · {permission}
                   </li>
                 ))}
               </ul>
             )}
-            {provider.provider === "github" && (
-              <div className="flex flex-wrap gap-2">
-                {provider.status === "unconfigured" && (
-                  <p className="text-sm text-muted-foreground">
-                    GitHub App credentials are required on the server.
-                  </p>
-                )}
-                {["disconnected", "reconnect_required"].includes(provider.status) && (
-                  <Button
-                    variant="primary"
-                    disabled={action.busy}
-                    onClick={() =>
-                      void action.perform(async () => {
-                        const result = await integrations.connect(workspace.id);
-                        window.location.assign(result.authorize_url);
-                      })
-                    }
-                  >
-                    {provider.can_disconnect ? "Reconnect GitHub" : "Connect GitHub"}
-                  </Button>
-                )}
-                {provider.can_disconnect && (
-                  <Confirm
-                    title="Disconnect GitHub"
-                    disabled={action.busy}
-                    description="Delete your saved authorization, repository mappings, and synchronized metadata for this workspace."
-                    submit={() =>
-                      void action.perform(async () => {
-                        await integrations.disconnect(workspace.id);
-                        request.reload();
-                      })
-                    }
-                  />
-                )}
-              </div>
+            <div className="flex flex-wrap gap-2">
+              {provider.status === "unconfigured" && (
+                <p className="text-sm text-muted-foreground">Server configuration is required.</p>
+              )}
+              {["disconnected", "reconnect_required"].includes(provider.status) && (
+                <Button
+                  variant="primary"
+                  disabled={action.busy}
+                  onClick={() =>
+                    void action.perform(async () => {
+                      const result = await integrations.connect(workspace.id, provider.provider);
+                      window.location.assign(result.authorize_url);
+                    })
+                  }
+                >
+                  {provider.can_disconnect
+                    ? `Reconnect ${provider.label}`
+                    : `Connect ${provider.label}`}
+                </Button>
+              )}
+              {provider.can_disconnect && (
+                <Confirm
+                  title={`Disconnect ${provider.label}`}
+                  disabled={action.busy}
+                  description={
+                    provider.provider === "github"
+                      ? "Delete your saved authorization, repository mappings, and synchronized metadata for this workspace."
+                      : "Remove your saved authorization for this workspace."
+                  }
+                  submit={() =>
+                    void action.perform(async () => {
+                      await integrations.disconnect(workspace.id, provider.provider);
+                      request.reload();
+                    })
+                  }
+                />
+              )}
+            </div>
+            {provider.provider !== "github" && provider.status === "connected" && (
+              <BrowseProvider workspace={workspace.id} provider={provider} />
             )}
           </Card>
         ))}

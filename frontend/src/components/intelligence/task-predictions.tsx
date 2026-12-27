@@ -13,6 +13,12 @@ import { projectPredictions } from "@/lib/predictions";
 import { taskLink } from "@/lib/tasks";
 
 const percentage = new Intl.NumberFormat("en", { style: "percent", maximumFractionDigits: 1 });
+const ruleLabels: Record<string, string> = {
+  dependency_blocked: "This task is part of a dependency with an unfinished prerequisite.",
+  negative_slack: "The current schedule puts this task past its deadline.",
+  task_overdue: "This task is overdue.",
+  tight_slack: "The schedule leaves little time for delays.",
+};
 
 export function TaskPredictions({ workspace, project }: { workspace: string; project: string }) {
   const [page, setPage] = useState(1);
@@ -80,6 +86,16 @@ export function TaskPredictions({ workspace, project }: { workspace: string; pro
                     <Badge>{percentage.format(item.delay_probability)} estimated delay risk</Badge>
                   )}
                 </div>
+                {item.rule_reasons?.length > 0 && (
+                  <ul
+                    className="list-inside list-disc text-sm text-muted-foreground"
+                    aria-label="Schedule risk signals"
+                  >
+                    {item.rule_reasons.map((reason) => (
+                      <li key={reason}>{ruleLabels[reason]}</li>
+                    ))}
+                  </ul>
+                )}
                 {item.explanations.length > 0 && (
                   <details className="text-sm">
                     <summary className="cursor-pointer font-medium">

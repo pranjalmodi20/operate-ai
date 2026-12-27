@@ -96,7 +96,7 @@ def history(
         .limit(26)
     ).all()
     settings = request.app.state.settings
-    source_ids = {UUID(span["id"]) for turn in turns[:25] for span in turn.result.get("spans", [])}
+    source_ids = {id for turn in turns[:25] for id in rag.result_source_ids(turn.result)}
     sources = rag.previews(db, scope, row.project_id, settings, list(source_ids))
     items = []
     for turn in reversed(turns[:25]):
@@ -152,7 +152,11 @@ def answer(application, access, workspace, thread_id, question):
                 yield event("status", message="Verifying source excerpts…")
             try:
                 result = rag.select_result(
-                    settings, question, evidence, application.state.rag_provider
+                    settings,
+                    question,
+                    evidence,
+                    application.state.rag_provider,
+                    include_synthesis=True,
                 )
             except ValueError:
                 result = {"kind": "insufficient"}

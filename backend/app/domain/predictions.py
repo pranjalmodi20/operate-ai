@@ -66,6 +66,7 @@ class Observation:
     deadline_at: datetime
     features: Features
     rule_flag: bool
+    rule_reasons: tuple[str, ...] = ()
 
 
 def deadline_at(due: date | None, captured_at: datetime, timezone: ZoneInfo) -> datetime | None:
@@ -96,9 +97,11 @@ def observe(db, project, captured_at: datetime) -> list[Observation]:
     work = {item.id: item for item in inputs.tasks}
     blocked = {item["id"]: len(item["blocked_by"]) for item in graph["tasks"]}
     prerequisites = Counter(target for _, target in inputs.edges)
-    flagged = {
-        id for risk in graph["risks"] if risk["code"] in RULE_FLAGS for id in risk["task_ids"]
-    }
+    flagged: dict[str, set[str]] = {}
+    for risk in graph["risks"]:
+        if risk["code"] in RULE_FLAGS:
+            for task_id in risk["task_ids"]:
+                flagged.setdefault(task_id, set()).add(risk["code"])
     workload = Counter(
         member for task in inputs.tasks if task.status != "done" for member in task.assignees
     )
@@ -141,5 +144,6 @@ def observe(db, project, captured_at: datetime) -> list[Observation]:
             assignee_open_work=max((workload[member] - 1 for member in task.assignees), default=0),
             prior_status_changes=changes.get(id, 0),
         )
-        result.append(Observation(id, task.title, cutoff, features, ref in flagged))
+        reasons = tuple(sorted(flagged.get(ref, ())))
+        result.append(Observation(id, task.title, cutoff, features, bool(reasons), reasons))
     return result

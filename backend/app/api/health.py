@@ -4,14 +4,16 @@ from pathlib import Path
 from typing import Literal
 
 from alembic.script import ScriptDirectory
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Request, Response
 from pydantic import BaseModel
 from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
+from starlette import status
 from starlette.concurrency import run_in_threadpool
 
 from app.api.errors import ErrorEnvelope, ServiceUnavailable, error_response
+from app.core.background_health import HEARTBEAT_KEY, heartbeat_store
 from app.core.logging import logger
 from app.persistence.database import check_connection
 
@@ -21,6 +23,27 @@ router = APIRouter(prefix="/api/v1/health", tags=["Health"])
 class HealthStatus(BaseModel):
     service: Literal["api", "database", "readiness"]
     status: Literal["ok"] = "ok"
+
+
+class BackgroundHealth(BaseModel):
+    redis: Literal["ok", "unavailable"]
+    scheduled_worker: Literal["ok", "stale", "unknown"]
+
+
+@router.get(
+    "/background", response_model=BackgroundHealth, responses={503: {"model": BackgroundHealth}}
+)
+def background_health(request: Request, response: Response) -> BackgroundHealth:
+    try:
+        with heartbeat_store(request.app.state.settings.redis_url.get_secret_value()) as redis:
+            current = redis.exists(HEARTBEAT_KEY)
+    except (RedisError, ValueError):
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return BackgroundHealth(redis="unavailable", scheduled_worker="unknown")
+    if not current:
+        response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+        return BackgroundHealth(redis="ok", scheduled_worker="stale")
+    return BackgroundHealth(redis="ok", scheduled_worker="ok")
 
 
 @router.get("", response_model=HealthStatus)

@@ -13,7 +13,7 @@ const panel = "min-w-0 rounded-xl border bg-card p-5 sm:p-6";
 const selectClass =
   "rounded-md border bg-background px-3 py-2 focus-visible:outline-2 focus-visible:outline-ring";
 
-function InviteForm() {
+function InviteForm({ reviewer = false }: { reviewer?: boolean }) {
   const { workspace } = useWorkspace();
   const action = useAction();
   const [created, setCreated] = useState(false);
@@ -35,17 +35,23 @@ function InviteForm() {
   return (
     <section className={panel} aria-labelledby="invite-title">
       <h2 id="invite-title" className="text-lg font-semibold">
-        Invite members
+        {reviewer ? "Invite a plan reviewer" : "Invite members"}
       </h2>
       <p className="mt-2 text-sm text-muted-foreground">
-        Invitees join with the email address you enter.
+        {reviewer
+          ? "A Manager can review a new-project plan after accepting the invitation."
+          : "Invitees join with the email address you enter."}
       </p>
       <form onSubmit={invite} className="mt-4 grid gap-4">
         <Field label="Invite email" name="email" type="email" maxLength={254} required />
         {workspace.role === "owner" && (
           <label className="grid gap-2 text-sm">
             Invitation role
-            <select className={selectClass} name="role">
+            <select
+              className={selectClass}
+              name="role"
+              defaultValue={reviewer ? "manager" : "member"}
+            >
               <option value="member">Member</option>
               <option value="manager">Manager</option>
             </select>
@@ -323,9 +329,11 @@ function DirectoryResults({ query }: { query: string }) {
 export function WorkspaceTeam({
   onboarding,
   selectedMember,
+  inviteReviewer,
 }: {
   onboarding: boolean;
   selectedMember?: string;
+  inviteReviewer?: boolean;
 }) {
   const { workspace } = useWorkspace();
   const [query, setQuery] = useState("");
@@ -361,6 +369,11 @@ export function WorkspaceTeam({
           </Link>
         </div>
       )}
+      {inviteReviewer && workspace.role === "owner" && (
+        <div className="mt-6 max-w-xl">
+          <InviteForm reviewer />
+        </div>
+      )}
       <div className="mt-6 grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_minmax(17rem,0.65fr)]">
         <section className={panel} aria-labelledby="directory-title">
           <h2 id="directory-title" className="text-lg font-semibold">
@@ -387,7 +400,9 @@ export function WorkspaceTeam({
           <DirectoryResults key={query} query={query} />
         </section>
         <div className="grid gap-5">
-          {workspace.role !== "member" && <InviteForm />}
+          {workspace.role !== "member" && !(inviteReviewer && workspace.role === "owner") && (
+            <InviteForm />
+          )}
           <OwnWorkspaceProfile />
         </div>
       </div>

@@ -15,8 +15,49 @@ import {
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { sectionIcons } from "@/components/workspaces/section-icons";
+import { chatPath } from "@/lib/chat";
+import { projectPath } from "@/lib/projects";
+import { taskLink } from "@/lib/tasks";
 import { matchesSearch, workspacePath, workspaceSections } from "@/lib/workspace-navigation";
-import { type Member, type Workspace, workspaceError, workspaces } from "@/lib/workspaces";
+import { type Member, type Workspace, read, workspaceError, workspaces } from "@/lib/workspaces";
+
+type SearchResponse = {
+  projects: { id: string; name: string }[];
+  tasks: { id: string; project_id: string; title: string; project_name: string }[];
+  documents: { id: string; title: string }[];
+  messages: {
+    id: string;
+    channel_id: string;
+    thread_root_id: string | null;
+    name: string;
+    excerpt: string;
+  }[];
+};
+
+function searchLinks(workspace: string, data: SearchResponse) {
+  return [
+    ...data.projects.map(({ id, name }) => ({
+      label: name,
+      type: "Project",
+      href: projectPath(workspace, id),
+    })),
+    ...data.tasks.map(({ id, project_id, title, project_name }) => ({
+      label: title,
+      type: `Task · ${project_name}`,
+      href: taskLink(workspace, project_id, id),
+    })),
+    ...data.documents.map(({ id, title }) => ({
+      label: title,
+      type: "Document",
+      href: `${workspacePath(workspace, "documents")}?document=${encodeURIComponent(id)}`,
+    })),
+    ...data.messages.map(({ id, channel_id, thread_root_id, name, excerpt }) => ({
+      label: excerpt,
+      type: `Message · ${name}`,
+      href: chatPath(workspace, channel_id, thread_root_id ?? undefined, id),
+    })),
+  ];
+}
 
 export function WorkspaceSearch({
   workspace,
@@ -28,6 +69,7 @@ export function WorkspaceSearch({
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
   const [remote, setRemote] = useState<{ term: string; members: Member[]; error?: string }>();
+  const [content, setContent] = useState<{ term: string; data?: SearchResponse; error?: string }>();
   const results = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const term = query.trim();
@@ -37,6 +79,7 @@ export function WorkspaceSearch({
     if (!visible) {
       setQuery("");
       setRemote(undefined);
+      setContent(undefined);
     }
   }
 
@@ -67,6 +110,16 @@ export function WorkspaceSearch({
           if (active) setRemote({ term, members: [], error: workspaceError(error) });
         },
       );
+      void read<SearchResponse>(
+        `/api/v1/workspaces/${encodeURIComponent(workspace.id)}/search?q=${encodeURIComponent(term)}`,
+      ).then(
+        (data) => {
+          if (active) setContent({ term, data });
+        },
+        (error: unknown) => {
+          if (active) setContent({ term, error: workspaceError(error) });
+        },
+      );
     }, 180);
     return () => {
       active = false;
@@ -81,8 +134,14 @@ export function WorkspaceSearch({
   const memberResult = term.length >= 2 && remote?.term === term ? remote : undefined;
   const members = memberResult?.members ?? [];
   const searching = term.length >= 2 && !memberResult;
+  const contentResult = term.length >= 2 && content?.term === term ? content : undefined;
+  const searchingContent = term.length >= 2 && !contentResult;
+  const contentLinks = contentResult?.data ? searchLinks(workspace.id, contentResult.data) : [];
   const noResults =
-    destinations.length === 0 && matchingWorkspaces.length === 0 && members.length === 0;
+    destinations.length === 0 &&
+    matchingWorkspaces.length === 0 &&
+    members.length === 0 &&
+    contentLinks.length === 0;
 
   function navigateResults(event: KeyboardEvent) {
     if (event.nativeEvent.isComposing || !["ArrowDown", "ArrowUp", "Enter"].includes(event.key))
@@ -137,7 +196,7 @@ export function WorkspaceSearch({
         <div className="border-b p-4 pt-5">
           <DialogTitle className="pr-9 font-semibold">Global search</DialogTitle>
           <DialogDescription className="mt-1 pr-9 text-xs text-muted-foreground">
-            Find pages, your workspaces, and members of {workspace.name}.
+            Find work and people in {workspace.name}, or jump to another workspace.
           </DialogDescription>
           <Input
             ref={input}
@@ -146,7 +205,7 @@ export function WorkspaceSearch({
             value={query}
             maxLength={120}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search pages, workspaces, or people…"
+            placeholder="Search projects, tasks, documents, messages…"
             className="mt-4"
           />
         </div>
@@ -222,11 +281,47 @@ export function WorkspaceSearch({
               ))}
             </section>
           )}
-          {noResults && !searching && !memberResult?.error && (
-            <p role="status" className="p-5 text-center text-sm text-muted-foreground">
-              No results found.
-            </p>
+          {(searchingContent || contentResult?.error || contentLinks.length > 0) && (
+            <section aria-label="Workspace content">
+              <p className="px-3 py-1 text-xs font-semibold text-muted-foreground">
+                Workspace content
+              </p>
+              {searchingContent && (
+                <div role="status" aria-label="Searching workspace content" className="px-3 py-2">
+                  <Skeleton className="h-4 w-40" />
+                </div>
+              )}
+              {contentResult?.error && (
+                <p role="status" className="px-3 py-2 text-sm text-destructive">
+                  Workspace search unavailable. {contentResult.error}
+                </p>
+              )}
+              {contentLinks.map(({ href, label, type }) => (
+                <Link
+                  key={href}
+                  href={href}
+                  data-search-result
+                  className={resultClass}
+                  onClick={() => changeVisibility(false)}
+                >
+                  <Search aria-hidden="true" />
+                  <span className="min-w-0 truncate">
+                    <span className="block truncate">{label}</span>
+                    <span className="block truncate text-xs text-muted-foreground">{type}</span>
+                  </span>
+                </Link>
+              ))}
+            </section>
           )}
+          {noResults &&
+            !searching &&
+            !searchingContent &&
+            !memberResult?.error &&
+            !contentResult?.error && (
+              <p role="status" className="p-5 text-center text-sm text-muted-foreground">
+                No results found.
+              </p>
+            )}
         </div>
       </DialogContent>
     </Dialog>

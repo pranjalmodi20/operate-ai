@@ -163,6 +163,7 @@ def test_scoped_collection_and_fallback_api(actors, worker_engine, monkeypatch):
     row = prediction.json()
     assert row["source"] == "rules" and row["delay_probability"] is None
     assert row["rule_flag"] is True and row["model_version"] is None and row["explanations"] == []
+    assert "dependency_blocked" in row["rule_reasons"]
     assert owner.get(f"{project}/tasks/{foreign['id']}/prediction").status_code == 404
     assert outsider.get(f"{project}/predictions").status_code == 404
     assert owner.get(f"{project}/predictions?page=0").status_code == 422

@@ -81,6 +81,19 @@ Missing and cross-workspace resources return `404 workspace_resource_not_found`.
 
 Invitations expire in seven days. Accepting creates membership and consumes the invitation atomically. Declining consumes it without granting access. Tokens are stored as digests and excluded from API responses. Invitees can sign in or register from the invitation link and then accept or decline. Accounts without a prior verification timestamp use the link for every invitation.
 
+## Workspace search
+
+`GET /api/v1/workspaces/{workspace_id}/search?q=...` requires current workspace access. The trimmed query must contain 2–120 characters. It performs literal, case-insensitive search and returns up to five results per group.
+
+| Group | Matching field | Result fields |
+| --- | --- | --- |
+| Projects | Name | `id`, `name` |
+| Tasks | Title | `id`, `project_id`, `title`, `project_name` |
+| Documents | Title | `id`, `title` |
+| Messages | Body | `id`, `channel_id`, `thread_root_id`, `name`, `excerpt` |
+
+Project membership, document grants, and channel visibility apply at query time, including participant checks for direct messages. Removed tasks, documents, and messages are excluded. These queries use PostgreSQL and work with AI indexing disabled.
+
 ## Project management
 
 Project routes are relative to `/api/v1/workspaces/{workspace_id}`. Workspace Owners see and manage every project in their workspace. Workspace Managers and Members only see projects they own or have been added to, including in search and paginated totals. Workspace Owners and Managers can create projects. Project Owners manage the project, Project Editors manage milestones, and Project Viewers have read-only access. Every mutation requires the browser session and CSRF protection.
@@ -299,7 +312,7 @@ All routes require project read access and use `/api/v1/workspaces/{workspace_id
 | `GET /predictions?page=1` | Lists up to 25 eligible tasks, with rule-flagged tasks first, and returns `has_more`, the current prediction timestamp, source, model version, and calendar-day horizon. |
 | `GET /tasks/{task_id}/prediction` | Returns the task’s prediction or an unavailable result for a visible task outside the scoring window. Foreign or missing task IDs return 404. |
 
-Each result includes `task_id`, `title`, `source` (`model`, `rules`, or `unavailable`), `model_version`, `prediction_timestamp`, `deadline_at`, `delay_probability`, `rule_flag`, and `explanations`. With rule fallback, the model version and probability are null. Responses are read-only and never change work assignments or dates. [Prediction horizon and evidence](TASK_DELAY_PREDICTION.md)
+Each result includes `task_id`, `title`, `source` (`model`, `rules`, or `unavailable`), `model_version`, `prediction_timestamp`, `deadline_at`, `delay_probability`, `rule_flag`, `rule_reasons`, and `explanations`. With rule fallback, the model version and probability are null. Responses are read-only and never change work assignments or dates. [Prediction horizon and evidence](TASK_DELAY_PREDICTION.md)
 
 ## External workspace integrations
 
@@ -315,6 +328,9 @@ Workspace endpoints are under `/api/v1/workspaces/{workspace_id}/integrations`. 
 | `GET /projects/{project_id}/github/{source_id}` | Rechecks current permissions and returns the latest authorized pull-request window. |
 | `POST /projects/{project_id}/github/{source_id}/sync` | Queues a synchronization subject to the active retry delay. |
 | `DELETE /projects/{project_id}/github/{source_id}` | Removes the caller’s mapping and cached metadata. |
+| `POST /{provider}/authorize` | Starts a read-only OAuth flow for `google_drive`, `google_calendar`, or `slack`. |
+| `GET /{provider}/preview` | Loads the current caller's authorized provider page. Accepts optional `resource` and `cursor`. Returns `items` with `id`, `label`, and `description`, plus `next_cursor`. |
+| `DELETE /{provider}` | Removes the caller’s saved authorization for Google Drive, Google Calendar, or Slack. |
 
 GitHub redirects to `GET /api/v1/integrations/github/callback`. The signed webhook receiver is `POST /api/v1/integrations/github/webhook`. The Knowledge Agent launch API accepts `github_source` with the mapped `project_id`, and run details recheck provider permissions before materializing counts. [Provider setup and operational limits](EXTERNAL_INTEGRATIONS.md)
 

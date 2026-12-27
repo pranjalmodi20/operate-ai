@@ -537,6 +537,42 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 - On isolated PostgreSQL 17.12 using SCRAM over loopback and Redis 7.4.8, the five affected modules reproduced all 13 CI failures. After the fix, `pip check`, `ruff check .`, `ruff format --check .`, the Alembic upgrade/downgrade/re-upgrade sequence, and `alembic check` passed. The full backend suite passed 101 tests in 46.94 seconds. One optional cost-bearing provider test was skipped. The five previously successful browser and container jobs were outside this test-fixture change.
 - Reviewed the diff for secrets, verified the staging index was empty, and left the fix in the working tree for review.
 
+## Follow-up · Workspace usability and release readiness
+
+**Date** 2026-12-27
+
+**Status** Local improvements implemented and verified. Live provider checks and production release work remain open.
+
+### Implemented
+
+- Added `bash scripts/dev.sh` for local setup and startup of the frontend, API, PostgreSQL, Redis, Mailpit, Celery worker and scheduler. The Connectivity page and background health endpoint detect when scheduled jobs stop reaching a worker.
+- Expanded global search to authorized projects, tasks, document titles and messages. Results link directly to their source using existing workspace, project, document and conversation access controls.
+- Added labeled Assistant synthesis for answers with multiple verified sources. Every chunk supplied to the synthesis model must still be authorized when the result is served. Original exact excerpts and citations remain available for checking it.
+- Added schedule-risk explanations when a workspace uses the rule-based delay fallback. The existing model qualification gates and daily task-history collection still govern probability estimates.
+- Added a direct link from the planner to a Manager invitation and a copyable approval link. Independent review stays required.
+- Added private read-only Google Drive, Google Calendar and Slack connectors with encrypted credentials, refresh, permission-aware previews and connection audit events. Revision `0018_external_accounts` widens provider account IDs and preserves existing GitHub IDs.
+
+### Verification
+
+- `pytest -q -ra --tb=short --show-capture=no` passed 90 tests in isolated PostgreSQL and Redis. The cost-bearing planning provider smoke test was skipped. Connector fixtures exercise OAuth identity binding and replay rejection, encrypted storage, refresh, revocation, tenant and user boundaries, content previews and disconnect auditing.
+- Applied, downgraded and reapplied `0018_external_accounts` on disposable PostgreSQL. `alembic check` found no schema drift. Backed up and restored the disposable suite database and checked its restored workspace count.
+- A real Celery worker and scheduler changed background readiness from HTTP 503 to 200. Expiring the test heartbeat returned readiness to HTTP 503. Ran the new development launcher, applied the migration locally, and verified HTTP 200 from sign-up, database health, background health and Mailpit.
+- The Webpack production build and two targeted mobile Playwright scenarios passed. These covered global search opening the matching task, unconfigured connector states, and the reviewer invitation prefilling Manager. Ruff lint and format, Python dependency checks, ESLint, TypeScript, Prettier and `git diff --check` passed.
+
+### Remaining work
+
+- Verify OAuth, scopes, previews and revocation against real GitHub, Google and Slack test accounts after operator setup. Connector previews are on demand. GitHub retains its separate project mapping and synchronization.
+- Measure Assistant synthesis accuracy with authorized representative content. Delay probabilities still require sufficient mature task history and held-out qualification for each workspace.
+- Validate search and worker throughput under production load. Rehearse full deployment recovery with the private object store, model artifacts and deployment secrets.
+
+### Integration with GitHub main
+
+**Date** 2026-12-28
+
+- Preserved the upstream request limits, production readiness and worker database role checks. Added merge revision `0019_merge_account_and_rag` so either existing revision 0018 can upgrade to the same head.
+- Verified upgrades from both revision 0018 branches and downgrade to `0017_integrations` on disposable PostgreSQL. Ruff, ESLint, TypeScript, the Webpack production build and both targeted Playwright tests passed on the combined code.
+- `pytest -q -ra --tb=short --show-capture=no` passed 109 tests with one paid-provider test skipped. `alembic check` and a disposable database backup and restore also passed.
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

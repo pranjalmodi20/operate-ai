@@ -18,7 +18,7 @@ from test_workspaces import actors as actors
 from test_workspaces import runtime_database as runtime_database
 
 from app.domain import integrations
-from app.integrations import credentials
+from app.integrations import credentials, read_only
 from app.integrations.github import (
     PERMISSIONS,
     GitHub,
@@ -39,6 +39,136 @@ WEBHOOK = "/api/v1/integrations/github/webhook"
 TOKEN = "mocked-provider-token-" + "a" * 25
 REFRESH = "mocked-refresh-token-" + "b" * 25
 SECRET = "mocked-webhook-fixture"
+
+
+@pytest.mark.parametrize("provider", ("google_drive", "google_calendar", "slack"))
+def test_read_only_connectors_bind_access_to_the_connecting_user(
+    review_setup, monkeypatch, provider
+):
+    owner, manager, _, outsider, org, _, _, _, _, admin, _ = review_setup
+    settings, _ = config(owner, monkeypatch)
+    callback_path = f"/api/v1/integrations/{provider}/callback"
+    platform = "slack" if provider == "slack" else "google"
+    settings = settings.model_copy(
+        update={
+            f"{platform}_client_id": "fixture-client",
+            f"{platform}_client_secret": SecretStr("fixture-client-secret"),
+            f"{provider}_callback_url": "https://fixture.invalid" + callback_path,
+        }
+    )
+    owner.app.state.settings = settings
+    revoked = False
+    exchanges = []
+
+    def response(url, **kwargs):
+        nonlocal revoked
+        if url.endswith(("/token", "/oauth.v2.access")):
+            form = kwargs["form"]
+            exchanges.append(form["grant_type"])
+            token = {
+                "access_token": TOKEN,
+                "expires_in": 5000,
+                "token_type": "user" if provider == "slack" else "Bearer",
+                "scope": ("," if provider == "slack" else " ").join(read_only.SCOPES[provider]),
+            }
+            if form["grant_type"] == "authorization_code" or provider == "slack":
+                token["refresh_token"] = REFRESH
+            if provider == "slack":
+                return (
+                    {"ok": True, "authed_user": token}
+                    if form["grant_type"] == "authorization_code"
+                    else {"ok": True, **token}
+                )
+            return token
+        assert kwargs["token"] == TOKEN
+        if url.endswith("/userinfo"):
+            return {"sub": "123456789012345678901", "email": "fixture@example.com"}
+        if url.endswith("/auth.test"):
+            return {"ok": True, "team_id": "T1TEST", "user_id": "U1TEST", "team": "Fixture"}
+        if revoked:
+            raise Unavailable("reconnect_required")
+        if url.endswith("/files"):
+            return {
+                "files": [{"id": "FILE1", "name": "Fixture file", "mimeType": "text/plain"}],
+                "nextPageToken": "next",
+            }
+        if url.endswith("/calendarList"):
+            return {
+                "items": [{"id": "fixture@example.com", "summary": "Fixture calendar"}],
+                "nextPageToken": "next",
+            }
+        if url.endswith("/conversations.list"):
+            return {
+                "ok": True,
+                "channels": [{"id": "C1TEST", "name": "Fixture Slack"}],
+                "response_metadata": {"next_cursor": "next"},
+            }
+        if url.endswith("/files/FILE1"):
+            if kwargs.get("text"):
+                return "Fixture file contents"
+            return {"id": "FILE1", "name": "Fixture file", "mimeType": "text/plain"}
+        if url.endswith("/calendars/fixture%40example.com/events"):
+            return {"items": [{"id": "EVENT1", "summary": "Fixture event"}]}
+        if url.endswith("/conversations.history"):
+            assert kwargs["params"]["channel"] == "C1TEST"
+            return {"ok": True, "messages": [{"ts": "1000000.000000", "text": "Fixture message"}]}
+        pytest.fail("Unexpected provider endpoint")
+
+    monkeypatch.setattr(read_only, "request_json", response)
+    root = f"{BASE}/{org['id']}/integrations/{provider}"
+    assert owner.post(root + "/authorize").status_code == 403
+    start = write(owner, root + "/authorize")
+    assert start.status_code == 200
+    params = parse_qs(urlsplit(start.json()["authorize_url"]).query)
+    if provider == "slack":
+        assert "code_challenge_method" not in params
+    else:
+        assert params["code_challenge_method"] == ["S256"]
+    granted = params["user_scope" if provider == "slack" else "scope"][0]
+    assert set(granted.replace(",", " ").split()) == set(read_only.SCOPES[provider])
+    callback = {"state": params["state"][0], "code": "fixture-code"}
+    assert manager.get(callback_path, params=callback, follow_redirects=False).status_code == 400
+    result = owner.get(callback_path, params=callback, follow_redirects=False)
+    assert result.status_code == 303 and result.headers["location"].endswith("result=connected")
+    assert owner.get(callback_path, params=callback, follow_redirects=False).status_code == 400
+    preview = owner.get(root + "/preview")
+    assert preview.status_code == 200 and preview.json()["next_cursor"] == "next"
+    resource = preview.json()["items"][0]["id"]
+    detail = owner.get(root + "/preview", params={"resource": resource})
+    assert detail.status_code == 200 and detail.json()["items"]
+    assert TOKEN not in preview.text and REFRESH not in preview.text
+    assert manager.get(root + "/preview").status_code == 403
+    assert outsider.get(root + "/preview").status_code == 404
+    assert owner.get(root + "/preview", params={"resource": ".."}).status_code == 422
+    with admin.begin() as conn:
+        row = conn.execute(
+            select(Connection.credentials).where(
+                Connection.provider == provider, Connection.organization_id == UUID(org["id"])
+            )
+        ).one()
+        assert TOKEN.encode() not in row.credentials and REFRESH.encode() not in row.credentials
+        conn.execute(
+            update(Connection)
+            .where(Connection.provider == provider, Connection.organization_id == UUID(org["id"]))
+            .values(expires_at=utcnow() - timedelta(seconds=1))
+        )
+    assert owner.get(root + "/preview").status_code == 200
+    assert exchanges == ["authorization_code", "refresh_token"]
+    revoked = True
+    assert owner.get(root + "/preview").status_code == 403
+    assert write(owner, root, method="DELETE").status_code == 204
+    with admin.begin() as conn:
+        assert (
+            conn.execute(
+                text(
+                    "SELECT count(*) FROM organization_audit_events "
+                    "WHERE organization_id = :org "
+                    "AND action IN ('integration.connected', 'integration.disconnected')"
+                ),
+                {"org": UUID(org["id"])},
+            ).scalar_one()
+            == 2
+        )
 
 
 class Provider(GitHub):
@@ -168,7 +298,7 @@ def test_oauth_mapping_webhook_sync_revocation_and_agent(
         info["providers"][0]["scopes"] == PERMISSIONS
         and info["providers"][0]["status"] == "connected"
     )
-    assert [item["status"] for item in info["providers"][1:]] == ["upcoming"] * 3
+    assert [item["status"] for item in info["providers"][1:]] == ["unconfigured"] * 3
     with Session(admin) as db:
         row = db.scalar(select(Connection).where(Connection.organization_id == UUID(org["id"])))
         assert TOKEN.encode() not in row.credentials and REFRESH.encode() not in row.credentials

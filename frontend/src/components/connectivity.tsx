@@ -9,6 +9,7 @@ import { ApiError, apiRequest } from "@/lib/api";
 const checks = [
   { service: "api", name: "Backend API", path: "/api/v1/health" },
   { service: "database", name: "PostgreSQL", path: "/api/v1/health/db" },
+  { service: "background", name: "Background processing", path: "/api/v1/health/background" },
 ] as const;
 
 type HealthCheck = (typeof checks)[number];
@@ -21,6 +22,7 @@ type CheckResult =
 const initialResults: Record<HealthCheck["service"], CheckResult> = {
   api: { state: "loading" },
   database: { state: "loading" },
+  background: { state: "loading" },
 };
 
 const labels = {
@@ -31,6 +33,18 @@ const labels = {
 };
 
 function verifyHealthResponse(payload: unknown, expected: HealthCheck["service"]) {
+  if (expected === "background") {
+    if (
+      typeof payload === "object" &&
+      payload !== null &&
+      "redis" in payload &&
+      payload.redis === "ok" &&
+      "scheduled_worker" in payload &&
+      payload.scheduled_worker === "ok"
+    )
+      return;
+    throw new Error("Unexpected background health response.");
+  }
   if (
     typeof payload !== "object" ||
     payload === null ||
@@ -63,6 +77,12 @@ async function runCheck(check: HealthCheck, signal: AbortSignal): Promise<CheckR
     ) {
       return { state: "failed", description: "The API could not query PostgreSQL." };
     }
+    if (check.service === "background" && error instanceof ApiError && error.status === 503) {
+      return {
+        state: "failed",
+        description: "Redis is unavailable or no recent scheduled job reached a worker.",
+      };
+    }
     return { state: "unknown" };
   }
 }
@@ -72,13 +92,16 @@ function describe(check: HealthCheck, result: CheckResult) {
     case "loading":
       return "Waiting for the health check.";
     case "connected":
+      if (check.service === "background") return "A scheduled job recently reached a worker.";
       return check.service === "api"
         ? "The API responded successfully."
         : "The API ran a query against PostgreSQL.";
     case "failed":
       return result.description;
     case "unknown":
-      return "The browser could not verify the database connection.";
+      return check.service === "background"
+        ? "The browser could not verify background processing."
+        : "The browser could not verify the database connection.";
   }
 }
 

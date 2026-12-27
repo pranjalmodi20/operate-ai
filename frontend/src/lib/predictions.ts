@@ -9,6 +9,7 @@ export type DelayPrediction = {
   deadline_at: string | null;
   delay_probability: number | null;
   rule_flag: boolean | null;
+  rule_reasons: string[];
   explanations: {
     feature: string;
     label: string;

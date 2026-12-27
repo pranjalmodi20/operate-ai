@@ -4,6 +4,12 @@ from time import monotonic
 from celery import Celery
 from sqlalchemy.exc import OperationalError
 
+from app.core.background_health import (
+    HEARTBEAT_INTERVAL,
+    HEARTBEAT_KEY,
+    HEARTBEAT_TTL,
+    heartbeat_store,
+)
 from app.core.config import Settings
 from app.persistence.database import create_database_engine
 from app.persistence.document_storage import get_store
@@ -26,6 +32,11 @@ app.conf.update(
     broker_transport_options={"visibility_timeout": 900, "socket_connect_timeout": 3},
     worker_prefetch_multiplier=1,
     beat_schedule={
+        "check-scheduled-worker": {
+            "task": "operate_ai.heartbeat",
+            "schedule": HEARTBEAT_INTERVAL,
+            "options": {"expires": HEARTBEAT_INTERVAL * 2},
+        },
         "drain-document-processing-jobs": {
             "task": "operate_ai.drain_documents",
             "schedule": 5.0,
@@ -73,6 +84,12 @@ app.conf.update(
 def runtime_engine(url: str):
     production = settings.app_env == "production"
     return create_database_engine(url, require_rls=production, forbid_approval_decisions=production)
+
+
+@app.task(name="operate_ai.heartbeat", ignore_result=True)
+def heartbeat():
+    with heartbeat_store(settings.redis_url.get_secret_value()) as redis:
+        redis.set(HEARTBEAT_KEY, "ok", ex=HEARTBEAT_TTL)
 
 
 @lru_cache

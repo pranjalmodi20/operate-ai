@@ -29,6 +29,7 @@ import {
   planningFailure,
 } from "@/lib/planning";
 import { formatProjectDate, projectPath } from "@/lib/projects";
+import { workspacePath } from "@/lib/workspace-navigation";
 
 const steps = ["Brief", "Requirements", "Generate", "Plan", "Dependencies", "Approval", "Result"];
 const blank: Brief = {
@@ -206,6 +207,7 @@ function Review({
   const load = useCallback(() => approvalApi.detail(workspace, id), [workspace, id]);
   const status = useLoad(load);
   const approval = status.data;
+  const [copyStatus, setCopyStatus] = useState("");
   const projectId = approval?.execution.result?.project_id;
   const terminal =
     approval &&
@@ -259,8 +261,29 @@ function Review({
         >
           Open approval request
         </Link>
+        {approval && !terminal && (
+          <Button
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(
+                  new URL(approvalPath(workspace, id), window.location.origin).href,
+                );
+                setCopyStatus("Review link copied.");
+              } catch {
+                setCopyStatus("Open the approval request and copy its address.");
+              }
+            }}
+          >
+            Copy review link
+          </Button>
+        )}
         <Button onClick={status.refresh}>Refresh status</Button>
       </div>
+      {copyStatus && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {copyStatus}
+        </p>
+      )}
     </Card>
   );
 }
@@ -299,6 +322,7 @@ function RecentDrafts({ workspace }: { workspace: string }) {
 }
 
 function Wizard({ workspace, initial }: { workspace: string; initial?: Run }) {
+  const { workspace: currentWorkspace } = useWorkspace();
   const [data, setData] = useState<Brief>(initial?.input ?? blank);
   const [run, setRun] = useState<Run | undefined>(initial);
   const [plan, setPlan] = useState<Plan | null>(initial?.plan ?? null);
@@ -532,9 +556,18 @@ function Wizard({ workspace, initial }: { workspace: string; initial?: Run }) {
           <DependencyPreview plan={plan} />
           <Card className="flex flex-wrap items-center justify-between gap-3 p-4">
             <p className="text-sm text-muted-foreground">
-              An authorized reviewer must approve this draft before a project is created.
+              A different workspace Owner or Manager must approve this draft before a project is
+              created.
             </p>
             <div className="flex flex-wrap gap-2">
+              {currentWorkspace.role === "owner" && (
+                <Link
+                  className={buttonVariants({ variant: "secondary" })}
+                  href={`${workspacePath(workspace, "team")}?invite=reviewer`}
+                >
+                  Invite a reviewer
+                </Link>
+              )}
               <Button onClick={() => jump(3)} disabled={action.busy}>
                 Edit draft
               </Button>
