@@ -52,9 +52,11 @@ test("signs in from a fresh browser session", async ({ page, browser, baseURL })
     await login.getByRole("button", { name: "Sign in", exact: true }).click();
     const auth = await response;
     expect(auth.status()).toBe(200);
-    expect(new URL(auth.url()).origin).toBe(
-      new URL(process.env.PLAYWRIGHT_API_URL ?? "http://127.0.0.1:8000").origin,
-    );
+    const browserApiOrigin =
+      process.env.PLAYWRIGHT_BROWSER_API_ORIGIN ??
+      process.env.PLAYWRIGHT_API_URL ??
+      "http://127.0.0.1:8000";
+    expect(new URL(auth.url()).origin).toBe(new URL(browserApiOrigin).origin);
     await expect(login).toHaveURL(/\/workspaces$/);
   } finally {
     await context.close();

@@ -1,11 +1,11 @@
 # syntax=docker/dockerfile:1
 FROM python:3.13-slim-bookworm AS dependencies
 WORKDIR /app
-COPY requirements.txt requirements-ml.txt ./
+COPY requirements.txt ./
 RUN python -m venv /opt/venv \
     && /opt/venv/bin/python -m pip install --no-cache-dir 'pip==26.2' \
     && /opt/venv/bin/python -m pip install --no-cache-dir --only-binary=:all: \
-       -r requirements.txt -r requirements-ml.txt \
+       -r requirements.txt \
     && /opt/venv/bin/python -m pip check
 
 FROM python:3.13-slim-bookworm AS runtime

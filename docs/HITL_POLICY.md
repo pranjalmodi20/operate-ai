@@ -34,7 +34,7 @@ Every decision references the exact digest that was reviewed. Saving a revision 
 
 ## Execution and audit
 
-Execution states are **Not started**, **Executing**, **Executed**, and **Failed**. In this phase approval runs its handler in the same request with a PostgreSQL transaction. The workspace write lock serializes review and execution with project, task, and membership changes. An execution row is unique per approval. Replaying the same approved digest through the same reviewer returns the existing receipt.
+Execution states are **Not started**, **Executing**, **Executed**, and **Failed**. Ordinary approval requests run their handlers in the review transaction. For a deferred agent request, the review transaction records the decision and the workflow worker executes in a later transaction. The workspace write lock serializes review and execution with project, task, and membership changes. An execution row is unique per approval. Replaying the same approved digest through the same reviewer returns the existing receipt.
 
 The executor revalidates reviewer independence, current reviewer and requester access, approval state and expiry, policy version, and the approved digest. It parses the payload again and compares the current target, referenced resource versions, evidence, and applicable project composition with the reviewed snapshot. The handler uses the existing domain service and all its invariants.
 

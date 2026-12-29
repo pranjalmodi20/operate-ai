@@ -116,8 +116,11 @@ def impact(
     delay_workdays: Annotated[int, Query(ge=0, le=365)] = 0,
 ) -> dict:
     data = intelligence.inputs(db, lock_for_read(db, scope))
-    if str(task_id) not in {task.id for task in data.tasks}:
+    task = next((item for item in data.tasks if item.id == str(task_id)), None)
+    if task is None:
         raise organizations.missing()
+    if delay_workdays and task.status == "done":
+        raise IdentityError(422, "task_already_completed", "Only unfinished work can be delayed.")
     try:
         return dependency_graph.impact(data, str(task_id), delay_workdays)
     except dependency_graph.InvalidGraph:

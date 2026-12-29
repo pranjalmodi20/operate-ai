@@ -19,9 +19,9 @@ flowchart LR
     Redis --> API
 ```
 
-PostgreSQL is authoritative for product state, runs, audit records, and outbox notifications. Redis carries Celery messages and real-time signals. Docker Compose is the local entry point for the frontend, API, worker, scheduler, PostgreSQL with pgvector, Redis, and an S3-compatible service. Pin compatible runtime and dependency versions during Phase 1.
+PostgreSQL is authoritative for product state, runs, audit records, and outbox notifications. Redis carries Celery messages and real-time signals. Local Docker Compose starts PostgreSQL with pgvector, Redis, and Mailpit. `scripts/dev.sh` starts the frontend, API, worker, and scheduler on the host. Local documents use private filesystem storage. The separate production Compose configuration uses a private object store.
 
-## Planned source layout
+## Source layout
 
 | Area | Responsibility |
 | --- | --- |
@@ -59,7 +59,7 @@ The planning workflow uses LangGraph to call the configured provider and verify 
 
 Use provider adapters for structured generation and embeddings. Configure provider, model, timeouts, quotas, and permitted data transfer per deployment. Keep keys server-side. Validate fields and resource references on the backend. Treat retrieved content and model output as data, including text that asks the system to take actions. Store run status and validated outputs with provenance. Bound retries and workflow steps.
 
-Upload to a staging key, capture an immutable snapshot under a server-controlled key, and verify that snapshot before making it available. Parse verified files in bounded workers and chunk them with source locators. Index chunks and selected project content using pgvector. Search only current ready content in the caller's tenant and embedding space. Recheck source permissions on answer and citation reads. Changing embedding spaces requires reindexing and a readiness check before switching traffic.
+The API accepts a bounded upload and reserves a version under a server-controlled private key. Workers extract verified text with source locators. PostgreSQL full-text search and optional pgvector embeddings index eligible files and project content. Search only current ready content in the caller's tenant and embedding space. Recheck source permissions on answer and citation reads. Changing embedding spaces requires reindexing and a readiness check before switching traffic.
 
 Project intelligence uses NetworkX over committed project tasks and edges. PostgreSQL captures the changes in a durable outbox. Celery and Redis wake a scoped worker that writes a health snapshot and its receipt in one transaction. The API calculates live when a snapshot is unavailable or stale. Phase 16 collects dated task snapshots and outcome events. The offline scikit-learn pipeline trains and evaluates one workspace at a time. Serving remains rule-based until an operator promotes a candidate that passes held-out evaluation. [Scheduling and worker guide](PROJECT_INTELLIGENCE.md)
 

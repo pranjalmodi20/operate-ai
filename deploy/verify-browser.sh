@@ -3,12 +3,13 @@
 set -euo pipefail
 : "${TEST_DATABASE_URL:?Set a fresh, migrated disposable PostgreSQL database}"
 : "${TEST_CHAT_REDIS_URL:?Set an isolated Redis broker}"
-test_group=${1:?Select intelligence, projects, library, or security}
+test_group=${1:?Select intelligence, projects, library, security, or demo}
 case "$test_group" in
   intelligence) files=(predictions insights monitoring agents approvals chat) ;;
   projects) files=(integrations planner projects shell tasks) ;;
-  library) files=(assistant documents meetings) ;;
+  library) files=(assistant documents meetings search) ;;
   security) files=(security-audit) ;;
+  demo) files=(demonstration) ;;
   *) exit 2 ;;
 esac
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -20,9 +21,14 @@ cleanup() {
   rm -rf -- "$temporary"
 }
 trap cleanup EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+unset RAG_EMBEDDING_PROVIDER RAG_EMBEDDING_MODEL MEETING_TRANSCRIPTION OPENAI_API_KEY GEMINI_API_KEY
+unset SMTP_USERNAME SMTP_PASSWORD
 export APP_ENV=development PYTHONPATH="$root/backend/tests:$root/backend"
 export DATABASE_URL="$TEST_DATABASE_URL" REDIS_URL="$TEST_CHAT_REDIS_URL"
-export DOCUMENT_LOCAL_PATH="$temporary/objects" MEETING_AI_ENABLED=true RAG_ENABLED=true
+export DOCUMENT_STORAGE=local DOCUMENT_LOCAL_PATH="${OPERATE_FIXTURE_DATA_DIR:-$temporary/objects}"
+export MEETING_AI_ENABLED=true RAG_ENABLED=true
 export FRONTEND_ORIGIN=http://127.0.0.1:3300 CORS_ORIGINS='["http://127.0.0.1:3300"]'
 export SMTP_HOST=127.0.0.1 SMTP_PORT="${FIXTURE_SMTP_PORT:-1025}" SMTP_SECURITY=none
 export PLAYWRIGHT_BASE_URL="$FRONTEND_ORIGIN" PLAYWRIGHT_API_URL=http://127.0.0.1:8800
@@ -63,3 +69,7 @@ cd "$root/frontend"
 specs=()
 for file in "${files[@]}"; do specs+=("tests/$file.spec.ts"); done
 npm run test:e2e -- "${specs[@]}"
+if [[ "$test_group" == demo && "${OPERATE_FIXTURE_KEEP_RUNNING:-0}" == 1 ]]; then
+  printf 'Demo services are running. Press Ctrl+C to stop them.\n'
+  wait
+fi

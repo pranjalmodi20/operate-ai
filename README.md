@@ -1,171 +1,134 @@
 # Operate AI
 
-Operate AI is a multi-tenant workspace for teams. The current application includes workspace and account management, project, milestone, and task management, real-time team messaging, an application shell, and a FastAPI service backed by PostgreSQL.
+Operate AI is a multi-tenant project delivery workspace. Teams turn a brief into a reviewable plan, coordinate work across dependencies, investigate blockers, and ask questions grounded in their own records. Independent human approval governs sensitive AI-proposed changes.
 
-## Local development
+## Problem
 
-Use Node.js 22.13 or newer in the Node.js 22 series, npm, Python 3.13, and Docker with the Compose plugin.
+Project teams often split delivery plans, tasks, decisions, and documents across separate tools. When a deadline moves, it is hard to see which commitments are affected and which evidence is current. Operate AI brings those records together and gives teams a way to review proposed changes before they affect delivery.
 
-Start Docker Desktop, then run `bash scripts/dev.sh` from the repository root. The script fills in missing local configuration, starts PostgreSQL, Redis and Mailpit, installs dependencies, applies migrations, and runs the frontend, API, Celery worker and scheduler. Open `http://127.0.0.1:3000`. Stop any existing local API, frontend or Celery processes for this checkout before starting the script. Use Ctrl+C to stop its application processes. The Docker services stay available.
+## Architecture
 
-For manual setup, prepare the local environment and start PostgreSQL.
-
-```sh
-cp .env.example .env
-cp backend/.env.example backend/.env
-cp frontend/.env.example frontend/.env.local
-docker compose up -d --wait postgres
+```mermaid
+flowchart LR
+    B --> E[Same-origin HTTPS edge]
+    E --> UI[Next.js workspace]
+    E --> API[FastAPI HTTP and WebSockets]
+    API --> D[Domain services and approval policy]
+    D --> PG[(PostgreSQL and pgvector)]
+    D --> OBJ[(Private document storage)]
+    API --> R[(Redis)]
+    BEAT[Celery Beat] --> R
+    R --> W[Scoped Celery workers]
+    W --> D
+    W --> G[LangGraph workflows]
+    G --> D
+    G --> P[Configured model providers]
+    API --> P
 ```
 
-The example credentials are for local development. If you change the database name, user, password, or port in the root `.env`, update `DATABASE_URL` in `backend/.env` to match. URL-encode special characters in the password. Compose binds PostgreSQL to loopback and preserves data in the named `postgres_data` volume across restarts. PostgreSQL only uses the initialization settings when creating a new data directory.
+PostgreSQL is authoritative for project records, tenant policies, workflow state, and audit. Redis delivers Celery jobs and real-time chat hints. The codebase is a modular monolith with separate API, worker, and scheduler processes. A reference HTTPS edge forwards REST and WebSocket traffic. In split hosting, Next.js can rewrite REST requests to the separate API. [Architecture](docs/ARCHITECTURE.md) · [Database design](docs/DATABASE_DESIGN.md)
 
-In one terminal, start the backend from the repository root.
+| Layer | Technology |
+| --- | --- |
+| Browser | Next.js App Router, React, TypeScript, Tailwind CSS, shadcn/ui, React Flow |
+| API and persistence | FastAPI, Pydantic, SQLAlchemy, Alembic, PostgreSQL, pgvector |
+| Background work | Celery, Redis, transactional outbox, PostgreSQL-backed LangGraph checkpoints |
+| AI and analytics | OpenAI and Gemini adapters, LangGraph, NetworkX, scikit-learn for offline training |
+| Storage and local email | Private filesystem storage in development, private S3-compatible storage in production, Mailpit locally |
+| Verification | Pytest, Playwright, axe, Ruff, ESLint, TypeScript, GitHub Actions |
+
+## Agentic AI and human review
+
+The supervisor routes explicit workflows for planning, monitoring, risk, knowledge, meetings, and reporting. The planner calls a configured model and validates structured milestones, tasks, assignments, dates, and prerequisite references. Risk and progress workflows use deterministic project evidence. The risk workflow can draft a corrective task from that evidence.
+
+A typed proposal stores evidence, the impact, affected resource versions, and an immutable review revision. An eligible workspace Owner or Manager with the required project access can approve, revise, or reject it. The requester cannot approve their own proposal. Revisions require a separate decision. Deferred workflows pause at the approval boundary and the worker resumes them from the recorded decision. Execution revalidates current access, expiry, and reviewed state before applying the registered action once. [Agent orchestration](docs/AGENT_ORCHESTRATION.md) · [Human-in-the-loop policy](docs/HITL_POLICY.md)
+
+## Retrieval and grounded answers
+
+Workers extract and index eligible documents, project records, channel messages, and authorized meeting transcripts. PostgreSQL full-text search and optional pgvector embeddings rank evidence inside the caller's current permissions. The Assistant also answers supported structured questions directly from scoped SQL. It validates exact excerpts before publishing citations, can label model-generated synthesis when multiple sources support it, and reports insufficient evidence when appropriate. Opening a citation or old answer rechecks current source access. [RAG pipeline](docs/WORKSPACE_RAG.md)
+
+## Dependency graph and scheduling
+
+Task dependencies form a directed acyclic graph with finish-to-start edges. NetworkX topological ordering drives a forward pass for earliest starts and finishes. The backward pass computes available schedule slack. Critical paths and blocked tasks are calculated from unfinished work. A delay simulation recomputes affected downstream dates without editing the project. Forecasts use weekdays, recorded estimates and completion, and a documented default effort when an estimate is missing. [Scheduling assumptions](docs/PROJECT_INTELLIGENCE.md)
+
+## Task-delay methodology
+
+The model target is whether a task was unfinished at the deadline recorded at observation time. The offline pipeline builds point-in-time features from one workspace, matures labels after the cutoff, and uses chronological splits for training, selection, calibration, and held-out testing. It compares logistic regression, random forest, and gradient boosting against rule flags using classification and calibration measures. The service shows a probability only if an operator deploys a workspace-qualified model artifact. Rules are the default. The repository does not establish real-world predictive accuracy. [Data, evaluation, and deployment gates](docs/TASK_DELAY_PREDICTION.md)
+
+## Security architecture
+
+- Opaque browser sessions use HttpOnly cookies, Secure cookies in production, CSRF protection for mutations, and rate limits.
+- Server-side membership and project roles apply to HTTP, WebSockets, jobs, and retrieval. PostgreSQL row-level security and restricted runtime roles provide a separate data boundary.
+- AI tools receive scoped reads and typed proposal capabilities. Approval execution validates the recorded human decision and persists an auditable receipt.
+- Document and meeting access is checked before processing or download. Uploads have format and size checks, and logs omit raw private content and credentials.
+- Production uses separate runtime and migration identities, protected provider credentials, TLS, and private object storage. [Security review](docs/ENGINEERING_REVIEW.md) · [Deployment runbook](docs/DEPLOYMENT.md)
+
+## Install and run locally
+
+Use Python 3.13, Node.js 22.24.0 or a newer patched Node 22 release, npm, and Docker with Compose. From the repository root:
+
+```sh
+bash scripts/dev.sh
+```
+
+Open [Operate AI](http://127.0.0.1:3000), [Connectivity](http://127.0.0.1:3000/connectivity), or [Mailpit](http://127.0.0.1:8025). The launcher starts local PostgreSQL, Redis, Mailpit, the backend, the frontend, and the background jobs. Example environment files are for local use. Configure AI, mail, and OAuth on the backend. Keep provider keys out of client environment variables.
+
+For split hosting, set `OPERATE_API_UPSTREAM` to the HTTPS API origin on Vercel, then redeploy. Keep the backend's `FRONTEND_ORIGIN` aligned with the public frontend. For production workers, object storage, and WebSocket routing, follow the [deployment runbook](docs/DEPLOYMENT.md).
+
+## Demonstration
+
+[Follow the Aster Launch demonstration](docs/DEMONSTRATION.md). It uses a clearly labeled fictional workspace, three accounts, a launch and support project, task dependencies, private documents, and two timestamped transcripts. The automated version uses fixture responses for planning, meeting analysis, and grounded answer selection. It exercises the real API, tenant permissions, Celery workers, and revision-bound approvals.
+
+![The demo dependency graph shows the Aster checklist, review, and launch decision](docs/screenshots/aster-dependency-impact.png)
+
+## API documentation
+
+FastAPI serves [interactive OpenAPI documentation](http://127.0.0.1:8000/docs) in development. The [API contract](docs/API_CONTRACTS.md) describes account sessions, workspace and project resources, approvals, jobs, uploads, and integration endpoints.
+
+| Example | Purpose |
+| --- | --- |
+| `GET /api/v1/health/ready` | Check the expected database revision, pgvector, and Redis. |
+| `GET /api/v1/health/background` | Check for a recent scheduler-to-worker heartbeat. |
+| `GET /api/v1/auth/csrf` | Issue a CSRF cookie and proof before a browser mutation. |
+| `POST /api/v1/workspaces/{workspace_id}/planning/runs` | Generate a scoped project draft. |
+| `POST /api/v1/workspaces/{workspace_id}/approvals/{approval_id}/approve` | Record an eligible reviewer's decision for the exact revision digest. |
+| `GET /api/v1/workspaces/{workspace_id}/projects/{project_id}/intelligence` | Read the committed graph and risk report. |
+
+## Testing
+
+Install the development Python requirements in the backend virtual environment. Use a disposable migrated PostgreSQL database and Redis for the integration suite.
 
 ```sh
 cd backend
-python3.13 -m venv .venv
 . .venv/bin/activate
-python -m pip install --upgrade "pip>=26.2"
+python -m pip install --upgrade 'pip>=26.2'
 python -m pip install -r requirements-dev.txt
-alembic upgrade head
-uvicorn app.main:create_app --factory --reload --host 127.0.0.1 --port 8000 --no-access-log
-```
-
-In another terminal, start the frontend from the repository root.
-
-```sh
-cd frontend
-npm ci
-npm run dev
-```
-
-Open [the landing page](http://127.0.0.1:3000) or check [API and database connectivity](http://127.0.0.1:3000/connectivity). FastAPI also serves [interactive API documentation](http://127.0.0.1:8000/docs).
-
-## Account and email workflow
-
-Open [Sign up](http://127.0.0.1:3000/signup) to create an account and go straight to Workspaces. For later visits, use your email and password at [Sign in](http://127.0.0.1:3000/login). Signup and sign-in require no email or Mailpit. Mailpit captures password reset and workspace invitation messages at [the local inbox](http://127.0.0.1:8025).
-
-To test password resets or invitations, start the optional local inbox with `docker compose up -d mailpit`.
-
-After sign-in, [Workspaces](http://127.0.0.1:3000/workspaces) lists your memberships. Create a workspace to open team onboarding, invite colleagues by email, then continue to the dashboard. Invitees can sign in or sign up from the emailed invitation link and accept there. Accounts with previously verified addresses can also respond from the workspace inbox.
-
-If signup reports that it cannot connect to the account service, open [Connectivity](http://127.0.0.1:3000/connectivity) to check the API and database separately. With the default settings, FastAPI must be listening on `127.0.0.1:8000` and `GET /api/v1/auth/csrf` must respond before the signup request can be submitted.
-
-Use `127.0.0.1` for both development services so the browser sends cookies to both ports. `FRONTEND_ORIGIN` determines the destination of email links. For a native Mailpit installation, run `mailpit --listen 127.0.0.1:8025 --smtp 127.0.0.1:1025` with the same backend defaults.
-
-For a deployed environment, set `APP_ENV=production`, an HTTPS `FRONTEND_ORIGIN`, a stable random `AUTH_SECRET` of at least 32 characters, and a real SMTP sender and provider using `SMTP_SECURITY=starttls` or `tls`. Generate the secret with `openssl rand -hex 32`, keep it server-side, and share it across API replicas. Keep the API and UI on the same origin. Configure trusted proxy addresses so client-IP rate limits operate on the actual client. Honor the message-acceptance semantics and database retention notes in the [authentication API contract](docs/API_CONTRACTS.md#authentication).
-
-## Connectivity checks
-
-| Endpoint | Meaning |
-| --- | --- |
-| `GET /api/v1/health` | Returns HTTP 200 when FastAPI can serve requests. |
-| `GET /api/v1/health/db` | Runs `SELECT 1` through SQLAlchemy. Returns HTTP 200 on success and HTTP 503 if the database check fails. |
-| `GET /api/v1/health/background` | Returns HTTP 200 after a recent Beat-scheduled task reaches a worker. Returns HTTP 503 if Redis is unavailable or the heartbeat is missing or expired. |
-
-```sh
-curl -fsS http://127.0.0.1:8000/api/v1/health
-curl -fsS http://127.0.0.1:8000/api/v1/health/db
-curl -fsS http://127.0.0.1:8000/api/v1/health/background
-```
-
-Beat publishes a heartbeat task every 15 seconds. Workers record it in Redis for two minutes. Give Beat and the worker time to run the first task after startup. If the heartbeat becomes stale, check that Beat is running, workers consume its queue, and pending jobs can finish. Combine this endpoint with the database check and feature-level job monitoring. Deployments that share one Redis server use a separate Redis database per Operate AI environment.
-
-Before a release, rehearse restoring PostgreSQL into an isolated database with the same pgvector support. Restore the corresponding private document objects, model artifacts and operator-managed integration encryption key for deployments that use them. Confirm the runtime roles can sign in, enforce workspace boundaries, open an authorized document, and resume a queued job before switching traffic. Record elapsed recovery time and restore-point age against the deployment's recovery targets.
-
-Set `NEXT_PUBLIC_API_BASE_URL` to the browser-facing API base before starting Next.js or building for deployment. Use `/` for same-origin requests when a reverse proxy routes `/api/v1` to FastAPI. The backend allows the explicit JSON array in `CORS_ORIGINS` when `APP_ENV=development`. In other environments, use same-origin routing.
-
-Alembic enables the `vector` extension. In production, set `DATABASE_URL` to a non-owner PostgreSQL role without superuser or `BYPASSRLS` privileges. Production API and worker pools reject privileged database logins and owners of row-secured tables. Set `MIGRATION_DATABASE_URL` to the separate migration account. It must have permission to install the extension or run against a database where a privileged operator has already enabled it. [Database design](docs/DATABASE_DESIGN.md)
-
-## Team collaboration
-
-Choose **Messages** in a workspace to open channels, project conversations, and direct messages. Use the notification bell for mentions, direct messages, and replies. PostgreSQL stores history, and Redis distributes live updates between API instances.
-
-Start Redis with `docker compose up -d --wait redis` and apply `alembic upgrade head`. For a same-origin deployment, proxy `/ws/v1` to FastAPI with WebSocket upgrade support as well as `/api/v1`. [Messaging and permissions](docs/TEAM_COLLABORATION.md)
-
-## Workspace documents
-
-Open **Documents** or follow **Project documents** from a project's overview. Apply `alembic upgrade head` and run Redis, Celery Worker, and Celery Beat for text previews and cleanup. Local development uses private disk storage by default. Production uses a private S3-compatible bucket. [Document setup, limits, and permissions](docs/WORKSPACE_DOCUMENTS.md)
-
-## AI meeting intelligence
-
-Open **Meetings** to create a private meeting and upload an authorized transcript or recording. Apply `alembic upgrade head`, enable `MEETING_AI_ENABLED`, and configure the existing Celery services and AI providers. Reviewed task suggestions use the Approval Center. [Meeting setup and recording consent](docs/MEETING_INTELLIGENCE.md)
-
-## Workspace Assistant
-
-Use **AI Assistant** to ask questions in workspace or project context. Apply `alembic upgrade head`, configure Redis and the Celery services, and set `RAG_ENABLED=true` to enable knowledge indexing. Configure an embedding provider for hybrid retrieval and an answer model for verified evidence selection. [Workspace Assistant setup](docs/WORKSPACE_RAG.md)
-
-## Agent Activity
-
-Use **Agent Activity** to start planning, monitoring, risk, knowledge, meeting, and reporting workflows. Apply `alembic upgrade head` and run Redis, Celery Worker, and Celery Beat. Production uses a dedicated control role for its queue and PostgreSQL checkpoints. [Workflow setup and approval behavior](docs/AGENT_ORCHESTRATION.md)
-
-## Projects
-
-Open a workspace and choose **Projects**. Workspace Owners and Managers can create projects. The project dashboard shows its actual milestones, team, and recent activity. Use **Members** to assign Editors or Viewers, **Milestones** to track deliverables, and **Settings** to update the project, transfer ownership, archive, or restore it. Workspace Owners can manage all projects. Other workspace members only see projects they have joined.
-
-Apply `alembic upgrade head` before opening the project routes. Project data is introduced by revision `0005_projects`. [Project API](docs/API_CONTRACTS.md#project-management)
-
-## Tasks
-
-Open a project’s **Tasks** tab to switch between the board and list, create tasks, and manage assignees, prerequisites, subtasks, comments, and attachments. Drag a card between columns or use its status selector. Find assigned work under **My Tasks** and project due dates under **Calendar**. The project overview shows progress from saved task completion values.
-
-Apply `alembic upgrade head` for revision `0006_tasks`. Task attachments are private downloads limited to 5 MiB per file. [Task API](docs/API_CONTRACTS.md#task-management)
-
-## Approvals
-
-Open **Approval Center** from the workspace navigation. Project readers can inspect proposals. An independent workspace Owner or Manager with sufficient project access can review them. Apply migration `0007_approvals` using `alembic upgrade head`. Manual proposals and test fixtures work without an AI provider. [Approval policy](docs/HITL_POLICY.md) · [Approval API](docs/API_CONTRACTS.md#approval-infrastructure)
-
-## AI Project Planner
-
-Choose **Projects → Plan with AI** in a workspace. Configure the provider and model on the backend and apply `alembic upgrade head`. The wizard saves editable drafts and publishes a project only through independent human approval. [Planner setup and tests](docs/AI_PROJECT_PLANNING.md)
-
-## Project intelligence
-
-Open **AI Insights** from a workspace or **Project insights** from a project. Use the graph to inspect prerequisites and simulate a delay. Health reports come from committed tasks, milestones, and team availability. The local background worker requires Redis and Celery. [Scheduling assumptions and worker setup](docs/PROJECT_INTELLIGENCE.md)
-
-## Proactive monitoring and reports
-
-In **AI Insights**, choose a project and open **Monitoring settings**. Enable analysis and scheduled reporting, then configure the in-app alert audience. Daily and weekly summaries appear under **Reports**. Risk alerts and report notifications appear in the **Notification center**. Apply the latest migration and restart Celery Worker and Beat to load the new schedule. [Monitoring setup, permissions, and recovery](docs/PROACTIVE_MONITORING.md)
-
-## Task delay prediction
-
-**AI Insights** shows rule-based deadline risk by default. Daily Celery capture collects private, point-in-time task features for each project. Install the optional training dependencies on a trusted offline host to train and evaluate a per-workspace model. Serving starts only after an eligible artifact is deployed. [History, evaluation, and rollout](docs/TASK_DELAY_PREDICTION.md)
-
-## External integrations
-
-Open **Integrations** in a workspace to map authorized GitHub repositories and review synchronized pull requests, or connect Google Drive, Google Calendar and Slack for private previews. Each connector uses the connecting user's provider access. [Connector setup and operations](docs/EXTERNAL_INTEGRATIONS.md)
-
-## Development checks
-
-From `backend/` with the virtual environment activated, run the backend tests and checks.
-
-```sh
-pytest -q
+# Set TEST_DATABASE_URL and TEST_CHAT_REDIS_URL to disposable services.
+test -n "$TEST_DATABASE_URL" && test -n "$TEST_CHAT_REDIS_URL"
+APP_ENV=test DATABASE_URL="$TEST_DATABASE_URL" alembic upgrade head
+pytest -q -ra
 ruff check .
 ruff format --check .
 python -m pip check
 ```
 
-Apply `alembic upgrade head` to a database on a disposable PostgreSQL test cluster, then set `TEST_DATABASE_URL` to it and rerun `pytest -q` for database-backed connectivity, authentication, tenant, project, task, and approval tests. The test login creates temporary restricted roles, including named worker fixtures, so use a separate cluster from deployed or browser-test worker roles. Tests use synthetic accounts and intercept the email adapter.
-
-From `frontend/`, run the frontend checks.
-
 ```sh
+cd frontend
+npm ci
 npm run lint
 npm run format:check
 npm run typecheck
 npm run build -- --webpack
 ```
 
-Run `npm run test:e2e` against a frontend and backend connected to a disposable PostgreSQL database. The tests create synthetic accounts, workspaces, projects, milestones, and tasks. Set `PLAYWRIGHT_BASE_URL` and `PLAYWRIGHT_API_URL` when using alternate ports. Install Chromium with `npx playwright install chromium` or set `PLAYWRIGHT_BROWSER_CHANNEL=chrome` to use an installed Chrome. Set `PLAYWRIGHT_MAILPIT_URL` to the test mailbox, with the test API configured to deliver to its SMTP port, to enable the independent-review and two-user collaboration journeys. This fixture uses an ordinary workspace invitation.
+Browser tests use the repository fixture runner and a separate migrated database per group. The groups are `intelligence`, `projects`, `library`, `security`, and `demo`. The [browser CI workflow](.github/workflows/ci.yml) provisions the restricted roles and starts local mail and background workers. See the [verified review report](docs/ENGINEERING_REVIEW.md) for checks run and skipped.
 
-## Production deployment
+## Known limitations and next improvements
 
-Use the [deployment runbook](docs/DEPLOYMENT.md) for Docker builds, protected GitHub image releases, staging promotion, migration, monitoring, rollback, and recovery. The reference Compose stack uses an HTTPS edge, separate API, worker, and scheduler services, and private managed PostgreSQL, Redis, and object storage.
+- The hosted API readiness route is separate from worker readiness. Deploy and verify Celery workers and Beat before relying on hosted agents, indexing, meeting analysis, scheduled notices, or reports.
+- Real AI providers, OAuth integrations, production email, and private object storage require configuration and live staging checks. Real-time chat also requires a WebSocket-capable same-origin edge. REST polling is available when live chat transport is unavailable.
+- The backend's required transitive `orjson` dependency has open advisories. Track a compatible patched dependency before a general public release. [Engineering review](docs/ENGINEERING_REVIEW.md#dependency-and-security-review)
+- Monitor aggregate provider spend, rehearse recovery and retention policies, verify upload scanning and isolation, and measure capacity with representative workloads before a wider rollout.
+- Evaluate citation coverage and real task-delay history before publishing quality results or enabling prediction probabilities. External integration writes and billing are outside the current scope.
 
-## Repository layout
-
-- `frontend/` contains the Next.js App Router UI, shadcn/ui primitives, and typed API client.
-- `backend/` contains the FastAPI application, SQLAlchemy persistence, Alembic migrations, and Pytest tests.
-- `compose.yaml` configures the local PostgreSQL service.
-- [Security and QA audit](docs/SECURITY_AUDIT.md), [architecture](docs/ARCHITECTURE.md), [roadmap](docs/DEVELOPMENT_ROADMAP.md), and [progress log](docs/PROGRESS.md) describe the design and implementation status.
+[Product requirements](docs/PRODUCT_REQUIREMENTS.md) · [Roadmap and release gates](docs/DEVELOPMENT_ROADMAP.md) · [Progress log](docs/PROGRESS.md)

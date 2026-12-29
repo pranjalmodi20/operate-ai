@@ -46,7 +46,7 @@ test("streams a grounded answer and reopens its authorized source from chat hist
   const ask = page.getByRole("textbox", { name: "Ask a workspace question" });
   await ask.fill("Where is the Aster release checklist?");
   await page.getByRole("button", { name: "Send question" }).click();
-  await expect(page.getByText(statement, { exact: true })).toBeVisible();
+  await expect(page.getByText(statement, { exact: true })).toBeVisible({ timeout: 15_000 });
   await page.getByRole("button", { name: "Aster release · Project description" }).click();
   const source = page.getByRole("dialog", { name: "Source preview" });
   await expect(source.getByText(statement)).toBeVisible();

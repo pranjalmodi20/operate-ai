@@ -212,6 +212,10 @@ def test_edge_api_scoping_snapshot_and_duplicate_delivery(actors, worker_engine)
 
     change = write(owner, f"{collection}/{a}/status", {"status": "done", "version": 1}, "PATCH")
     assert change.status_code == 200, change.json()
+    completed = viewer.get(destination + f"/tasks/{a}/impact?delay_workdays=2")
+    assert completed.status_code == 422
+    assert completed.json()["error"]["code"] == "task_already_completed"
+    assert viewer.get(destination + f"/tasks/{a}/impact").json()["downstream"] == [b]
     assert drain(worker_engine) > 0
     assert viewer.get(destination).json()["blocked_tasks"] == []
     assert write(owner, f"{edge}/{a}?version=2", method="DELETE").json()["version"] == 3

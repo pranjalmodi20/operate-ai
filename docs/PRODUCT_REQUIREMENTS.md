@@ -9,7 +9,7 @@ Operate AI gives teams one workspace to plan projects, coordinate delivery, and 
 | Role | Primary responsibilities |
 | --- | --- |
 | Owner | Manage workspace governance, ownership, and membership. Review eligible proposals. Every workspace has one owner. |
-| Admin | Manage workspace operations, member and viewer access, and sourced documents. Review eligible proposals. |
+| Manager | Manage workspace operations, member and viewer access, and sourced documents. Review eligible proposals. |
 | Member | Manage ordinary project work, collaborate, upload workspace documents, ask questions, and request AI assistance. |
 | Viewer | Read workspace content, receive permitted updates, and ask read-only workspace questions. |
 
@@ -27,13 +27,13 @@ Role and resource rules are defined in the [API contracts](API_CONTRACTS.md) and
 | Proactive monitoring and reports | Project owners choose when to analyze work and who receives in-app notices. Project readers receive evidence-backed risk updates, health history, and verified daily and weekly reports. Repeated alerts follow a cooldown, and sensitive proposals require independent approval. |
 | Corrective actions | Workspace members receive recommendations with supporting evidence and expected effects. Eligible changes enter a review queue with before-and-after values. Rejected, stale, or expired changes require a new proposal before execution. |
 | Files and ingestion | Authorized users can upload private workspace files within configurable format and size limits. The UI shows verification, indexing, ready, and failure states. Removal or access revocation takes effect for retrieval and future download authorizations. |
-| External integrations | A signed-in user maps repositories they can access to authorized workspace projects. Pull-request previews and agent reads verify current provider access. External business writes require the approval workflow. |
-| Governance | Workspace administrators can review approval and audit history. Tenant data and role enforcement apply equally to interactive requests, jobs, events, and AI tools. |
+| External integrations | A signed-in user maps repositories they can access to authorized workspace projects. Pull-request previews and agent reads verify current provider access. Google Drive, Google Calendar, and Slack provide private read-only previews under the connecting user's provider permissions. External business writes are outside this release. |
+| Governance | Workspace Owners and Managers can review approval and audit history within their authorized scope. Tenant data and role enforcement apply equally to interactive requests, jobs, events, and AI tools. |
 
 ## User journeys
 
 1. An owner creates a workspace, invites colleagues, and sees an empty project list until the team starts planning.
-2. A member submits a launch brief. An admin reviews the generated plan and explicitly approves its exact changes. The project appears after execution succeeds.
+2. A member submits a launch brief. An independent Owner or Manager reviews the generated plan and explicitly approves its exact changes. The project appears after execution succeeds.
 3. A task slips. The dependency view identifies blocked successors and the risk view shows supporting signals. A member requests a corrective proposal, which an eligible reviewer can approve or reject.
 4. A viewer asks why a milestone is blocked. The answer cites accessible tasks and documents or reports that the workspace lacks sufficient evidence.
 

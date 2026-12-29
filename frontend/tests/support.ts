@@ -13,14 +13,15 @@ export async function post(page: Page, path: string, data: object) {
   });
 }
 
-export async function inviteManager(
+export async function inviteTeammate(
   owner: Page,
-  manager: Page,
+  teammate: Page,
   parent: string,
   email: string,
   mailbox: string,
+  role: "manager" | "member",
 ) {
-  const invitation = await post(owner, `${parent}/invitations`, { email, role: "manager" });
+  const invitation = await post(owner, `${parent}/invitations`, { email, role });
   expect(invitation.status()).toBe(201);
 
   let messageId: string | undefined;
@@ -42,9 +43,19 @@ export async function inviteManager(
   const message = (await delivered.json()) as { Text: string };
   const token = message.Text.match(/#token=([A-Za-z0-9_-]{43})/)?.[1];
   if (!token) throw new Error("Invitation message did not contain a redemption link.");
-  const joined = await post(manager, "workspace-invitations/redeem", {
+  const joined = await post(teammate, "workspace-invitations/redeem", {
     token,
     decision: "accept",
   });
   expect(joined.status()).toBe(200);
+}
+
+export function inviteManager(
+  owner: Page,
+  manager: Page,
+  parent: string,
+  email: string,
+  mailbox: string,
+) {
+  return inviteTeammate(owner, manager, parent, email, mailbox, "manager");
 }

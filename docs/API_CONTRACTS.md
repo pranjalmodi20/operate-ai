@@ -151,7 +151,7 @@ Routes below are scoped to an existing workspace and project. Read access matche
 | Method and path beneath `/api/v1/workspaces/{workspace_id}/projects/{project_id}` | Contract |
 | --- | --- |
 | `GET /intelligence` | Return health, the date and source of the calculation, graph nodes and prerequisite-to-dependent edges, topological order, blocked task IDs, critical path, forecasts, deadline slack, milestone progress, and risk evidence. |
-| `GET /intelligence/tasks/{task_id}/impact` | Accept `delay_workdays` from 0 to 365. Return direct and transitive traversal, forecast changes for affected downstream tasks, and the baseline and delayed project completion dates. This request does not persist changes. |
+| `GET /intelligence/tasks/{task_id}/impact` | Accept `delay_workdays` from 0 to 365. A positive delay for a completed task returns HTTP 422 with `task_already_completed`. Use zero to inspect its dependencies. Return direct and transitive traversal, forecast changes for affected downstream tasks, and the baseline and delayed project completion dates. This request does not persist changes. |
 | `POST /tasks/{task_id}/dependencies` | Add `prerequisite_id` with the current `version`. Validate project scope, existence, and acyclicity. |
 | `DELETE /tasks/{task_id}/dependencies/{prerequisite_id}` | Remove the scoped edge with `?version=`. Both dependency writes return the current task and its version. |
 

@@ -1,5 +1,5 @@
 # syntax=docker/dockerfile:1
-FROM node:22.22.1-bookworm-slim AS build
+FROM node:22.24.0-bookworm-slim AS build
 WORKDIR /app
 ENV NEXT_TELEMETRY_DISABLED=1
 COPY package.json package-lock.json ./
@@ -8,7 +8,7 @@ COPY . .
 ENV NEXT_PUBLIC_API_BASE_URL=/ OPERATE_STANDALONE_BUILD=1
 RUN npm run build -- --webpack
 
-FROM node:22.22.1-bookworm-slim AS runtime
+FROM node:22.24.0-bookworm-slim AS runtime
 WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1 HOSTNAME=0.0.0.0 PORT=3000
 COPY --from=build --chown=node:node /app/.next/standalone ./

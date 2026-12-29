@@ -27,6 +27,13 @@ AUTHORIZED = """
           c.organization_id, c.project_id, c.source_type, c.access_resource, :actor
       )
 """
+LEXICAL = text(f"""
+    SELECT c.id, c.label, c.locator, c.content, c.source_type, c.source_id
+    {AUTHORIZED}
+    AND c.search @@ to_tsquery('simple', :terms)
+    ORDER BY ts_rank_cd(c.search, to_tsquery('simple', :terms)) DESC, c.id
+    LIMIT 12
+""")
 HYBRID = text(f"""
     WITH allowed AS NOT MATERIALIZED (SELECT c.* {AUTHORIZED}),
     lexical AS (
@@ -82,10 +89,10 @@ def query_embedding(settings, question, embedder=None):
 
 def search(db, scope, project, settings, question, embedding):
     terms = ai.keywords(question)
-    if not terms and embedding is None:
-        return []
-    query = params(scope, project, settings) | {"terms": terms, "embedding": embedding}
-    return db.execute(HYBRID, query).all()
+    query = params(scope, project, settings) | {"terms": terms}
+    if embedding is None:
+        return db.execute(LEXICAL, query).all() if terms else []
+    return db.execute(HYBRID, query | {"embedding": embedding}).all()
 
 
 def previews(db, scope, project, settings, ids):

@@ -12,7 +12,7 @@ from test_workspaces import BASE, create, write
 from test_workspaces import actors as actors
 from test_workspaces import runtime_database as runtime_database
 
-from app.ai.providers import Reply
+from app.ai.providers import ProviderError, Reply
 from app.domain import rag as retrieval
 from app.persistence.database import create_database_engine
 from app.persistence.document_storage import LocalStore
@@ -176,6 +176,19 @@ def test_evaluation_keyword_vector_missing_and_injection(actors):
             assert case["invented_quote"] not in json.dumps(rows)
     assert outsider.get(thread).status_code == 404
     project_thread = new_thread(owner, base, local_project["id"])
+
+    class UnavailableEmbedding:
+        def embed(self, _texts):
+            raise ProviderError("provider_unavailable")
+
+    owner.app.state.rag_embedder = UnavailableEmbedding()
+    lexical_case = CASES[4]
+    owner.app.state.rag_provider = answerer = Answerer(lexical_case)
+    fallback = ask(owner, project_thread, lexical_case["question"])
+    assert fallback[0]["text"] == NOTE
+    assert fallback[0]["citation"]["source_id"] == local_project["id"]
+    assert lexical_case["forbidden"] not in json.dumps(answerer.context)
+
     structured = ask(owner, project_thread, "How many tasks are complete?")
     assert structured[0]["kind"] == "facts"
     assert "0 completed tasks" in structured[0]["text"]

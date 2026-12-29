@@ -221,11 +221,15 @@ function ImpactPanel({
   const [impact, setImpact] = useState<Impact>();
   const action = useAction(intelligenceError);
   if (!report.tasks.length) return null;
-  const slack = report.tasks.find((task) => task.id === selected)?.slack_minutes;
+  const task = report.tasks.find((item) => item.id === selected);
+  const slack = task?.slack_minutes;
+  const completed = task?.status === "done";
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void action.perform(async () => {
-      setImpact(await intelligenceApi.impact(workspace, project, selected, Number(delay)));
+      setImpact(
+        await intelligenceApi.impact(workspace, project, selected, completed ? 0 : Number(delay)),
+      );
     });
   }
   return (
@@ -254,16 +258,22 @@ function ImpactPanel({
           min={0}
           max={365}
           required
-          value={delay}
+          disabled={completed}
+          value={completed ? "0" : delay}
           onChange={(event) => {
             setDelay(event.target.value);
             setImpact(undefined);
           }}
         />
-        <Button type="submit" variant="primary" disabled={!selected || action.busy}>
+        <Button type="submit" variant="primary" disabled={!task || action.busy}>
           {action.busy ? "Calculating…" : "Analyze impact"}
         </Button>
       </form>
+      {completed && (
+        <p className="text-sm text-muted-foreground">
+          This task is complete. You can inspect dependencies without simulating a delay.
+        </p>
+      )}
       {typeof slack === "number" && (
         <p className="text-sm text-muted-foreground">Schedule slack {workingTime(slack)}</p>
       )}

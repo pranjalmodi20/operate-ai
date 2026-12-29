@@ -5,8 +5,8 @@ cd "$(dirname "${BASH_SOURCE[0]}")/.."
 root="$PWD"
 
 command -v python3.13 >/dev/null || { echo "Install Python 3.13." >&2; exit 1; }
-node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major === 22 && minor >= 13 ? 0 : 1)' ||
-  { echo "Use Node.js 22.13 or later in the Node 22 series." >&2; exit 1; }
+node -e 'const [major, minor] = process.versions.node.split(".").map(Number); process.exit(major === 22 && minor >= 24 ? 0 : 1)' ||
+  { echo "Use Node.js 22.24.0 or a later patched Node 22 release." >&2; exit 1; }
 docker info --format '{{.ServerVersion}}' >/dev/null
 
 [[ -e .env || -L .env ]] || cp .env.example .env
@@ -16,6 +16,7 @@ docker compose up -d --wait postgres redis mailpit
 
 cd "$root/backend"
 [[ -x .venv/bin/python ]] || python3.13 -m venv .venv
+.venv/bin/python -m pip install --quiet 'pip>=26.2'
 .venv/bin/python -m pip install --quiet -r requirements.txt
 .venv/bin/alembic upgrade head
 
