@@ -25,6 +25,14 @@ Use Docker Engine, Docker Compose 2.30 or later, access to the release registry,
 
 Never print resolved Compose configuration, process environments, or secret-manager values in CI logs. Keep the API, worker and scheduler isolated from the migration job.
 
+## Vercel frontend with a separate API
+
+Deploy the FastAPI service before deploying the frontend. Use an HTTPS service origin and apply the database migrations with the separate migration login. Verify the API's health and readiness checks on the backend host. Configure the API's `FRONTEND_ORIGIN` as the exact public Vercel origin and keep its production settings and secrets on the API host.
+
+In Vercel, set the project root to `frontend`, set `NEXT_PUBLIC_API_BASE_URL=/`, and set `OPERATE_API_UPSTREAM` to the HTTPS API origin. Redeploy after changing these values. The Next.js rewrite forwards `/api/v1` requests to FastAPI, so the browser receives session cookies and sends CSRF requests on the frontend origin. Once the site is deployed, check `/api/v1/health` on the Vercel domain and test sign-in with a dedicated test account. The reference deployment's edge proxy still handles WebSocket connections. [Vercel rewrites](https://vercel.com/docs/routing/rewrites)
+
+For a Render API service, choose the Docker runtime with `backend` as the root directory and use its `Dockerfile` and default startup command. Set `PORT=8000` to match the container and use `/api/v1/health/ready` for the HTTP health check. Add the API settings through the hosting dashboard, with the Vercel URL as `FRONTEND_ORIGIN`. Run migrations and apply the runtime grants separately before starting the web service. Render's Free web service limits apply to previews, including cold starts, restrictions on common SMTP ports, and unavailable one-off jobs. [Render Docker setup](https://render.com/docs/docker) · [Render health checks](https://render.com/docs/health-checks) · [Free service limits](https://render.com/docs/free)
+
 ## Database roles and migrations
 
 Use a dedicated schema-owning Alembic login with `BYPASSRLS` or the managed provider's authorized superuser equivalent. Existing migrations backfill forced-RLS tables and install security-definer triggers and narrow queue functions that retain the migration owner's privileges. Choose a managed PostgreSQL configuration that allows this role, and ask the provider administrator to enable pgvector if the role cannot install it. Keep the migrator's credentials in the one-shot release job. Rotate or disable its login after releases where supported while retaining function ownership. Runtime logins must be non-owners without superuser, role creation, role-owner membership, or RLS bypass. Prevent runtime roles and other applications from creating objects in the `public` schema.

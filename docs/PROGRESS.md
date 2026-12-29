@@ -573,6 +573,23 @@ All 21 PostgreSQL-backed tests passed. Ruff passed, along with frontend lint, fo
 - Verified upgrades from both revision 0018 branches and downgrade to `0017_integrations` on disposable PostgreSQL. Ruff, ESLint, TypeScript, the Webpack production build and both targeted Playwright tests passed on the combined code.
 - `pytest -q -ra --tb=short --show-capture=no` passed 109 tests with one paid-provider test skipped. `alembic check` and a disposable database backup and restore also passed.
 
+## Follow-up · Hosted sign-in routing
+
+**Date** 2026-12-28
+
+- Verified that the Vercel login page returned HTTP 200, its client bundle targeted a loopback API, and its same-origin authentication endpoint returned HTTP 404. The FastAPI service has yet to be deployed for that site.
+- Made same-origin requests the production default and added `OPERATE_API_UPSTREAM` for deployments that host Next.js separately. Documented the Vercel configuration and added a fresh-session sign-in test.
+- Verified a Webpack production build, ESLint, Prettier, TypeScript and the Playwright sign-in test. The browser registered a disposable account and signed in through the rewrite with backend CORS disabled. No hosted provider or deployment settings were changed.
+
+### Render service configuration
+
+- Inspected the existing Render API deployment. Its startup check rejected the Redis configuration. Corrected the case of the database and Redis environment keys, added verified TLS options to the Redis URL, and generated a stable auth secret in Render.
+- Verified the saved environment keys and confirmed that the Key Value allowlist contains the API's outbound ranges with no all-address rule. Saved the environment changes without redeploying. Hosted readiness remains unverified pending private object storage, SMTP settings and the Neon migration and grants check.
+- Render startup logs identified `SMTP_SECURITY` as missing or invalid. Saved and verified `SMTP_SECURITY=starttls`. The email provider remains pending.
+- Ran the authorized `alembic upgrade 0019_merge_account_and_rag` on the Neon `production` branch's `operate_ai` database using the dedicated migration login. Verified the resulting revision and the restricted API login's public schema usage, user reads, and session inserts. Applied and verified the documented `SELECT` grant on `public.alembic_version` after the user approved it.
+- Following the first redeploy, Render marked the API live but the public database and readiness endpoints returned HTTP 503. A private connection check showed that the saved database URL contained a password placeholder. Verified the current Neon login over hostname-verified TLS, including the application's restricted-role check and schema revision query, then replaced the placeholder directly in Render. The subsequent deployment completed and the public API liveness route returned HTTP 200, but the database and readiness routes still returned HTTP 503 with a runtime database connection error. Configured the container's CA bundle explicitly and started another deployment.
+- On 2026-12-29, Render recorded deploy `dep-dcpm0q56e07s73ecgg50` as live with commit `cfd85f8`. Public `curl` checks returned HTTP 200 with `status: ok` from both `/api/v1/health/db` and `/api/v1/health/ready`, confirming the Neon connection, schema revision and Redis response. The Vercel API route still returned HTTP 404. The local Vercel routing change remains unpublished, and hosted email and object storage remain pending.
+
 ## Phase update format
 
 Add a dated entry after each phase. Record the phase status, implemented features and any migrations, test and verification commands with actual outcomes, known issues, and remaining work. Include skipped checks and reasons. Preserve prior entries so the log reflects the project's history.

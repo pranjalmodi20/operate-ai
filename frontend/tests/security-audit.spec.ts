@@ -32,6 +32,35 @@ async function auditAccessibility(page: Page, description: string) {
   ).toEqual([]);
 }
 
+test("signs in from a fresh browser session", async ({ page, browser, baseURL }) => {
+  const email = `signin-${randomUUID()}@example.com`;
+  const password = "Disposable sign-in test password";
+  await page.goto("/signup");
+  await page.getByLabel("Full name").fill("Sign-in Fixture");
+  await page.getByLabel("Email address").fill(email);
+  await page.getByLabel("New password").fill(password);
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page).toHaveURL(/\/workspaces$/);
+
+  const context = await browser.newContext({ baseURL });
+  try {
+    const login = await context.newPage();
+    await login.goto("/login");
+    await login.getByLabel("Email address").fill(email);
+    await login.getByLabel("Password", { exact: true }).fill(password);
+    const response = login.waitForResponse((result) => result.url().endsWith("/api/v1/auth/login"));
+    await login.getByRole("button", { name: "Sign in", exact: true }).click();
+    const auth = await response;
+    expect(auth.status()).toBe(200);
+    expect(new URL(auth.url()).origin).toBe(
+      new URL(process.env.PLAYWRIGHT_API_URL ?? "http://127.0.0.1:8000").origin,
+    );
+    await expect(login).toHaveURL(/\/workspaces$/);
+  } finally {
+    await context.close();
+  }
+});
+
 test("checks public accessibility and the workspace navigation links", async ({ page }) => {
   test.setTimeout(90_000);
   for (const path of ["/", "/login"]) {
